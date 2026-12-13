@@ -19,7 +19,7 @@ const SECTION_NAMES: Record<number, string> = {
 function App() {
   const formState = useFormState()
   const { formData, setFormData, currentStep } = formState
-  const { status: socketStatus } = useSocketConnection()
+  const { status: socketStatus, sessionId } = useSocketConnection()
   const [showDebug, setShowDebug] = useState(true)
 
   // Current active section name for telemetry
@@ -30,39 +30,44 @@ function App() {
     uiMode,
     instructions,
     isAiOptimizing,
+    loadingHint,
     redesignNotice,
+    redesignFailedToast,
+    dismissFailedToast,
     flattenedValues,
     handleValuesChange,
     cancelRedesign,
     triggerSimulatedRedesign,
+    submitWizard,
   } = useAIRedesign({
     formData,
     setFormData,
-    sessionId: 'session-live',
+    sessionId,
     currentFormSection: activeSection,
   })
 
   // Friction Engine Telemetry hook
   const { snapshot } = useFrictionEngine({
-    sessionId: 'session-live',
+    sessionId,
     formSection: activeSection,
     enabled: uiMode === 'complex', // monitor friction when in complex form
     onHighCognitiveLoad: (snap) => {
-      // Auto-morph UI when friction exceeds threshold
-      triggerSimulatedRedesign(
-        `High cognitive load detected (${snap.cognitiveLoadScore}/100) on field "${snap.activeField || 'financial details'}".`,
-        snap.activeField || undefined
-      )
+      // Offline fallback only: when connected, backend orchestrates redesign:started -> redesign:ready
+      if (socketStatus !== 'connected') {
+        triggerSimulatedRedesign(
+          `High cognitive load detected (${snap.cognitiveLoadScore}/100) on field "${snap.activeField || 'financial details'}".`,
+          snap.activeField || undefined
+        )
+      }
     },
   })
 
   const handleSubmit = (finalValues?: Record<string, string>) => {
+    const mergedValues = finalValues ? { ...flattenedValues, ...finalValues } : flattenedValues
     if (finalValues) {
       handleValuesChange(finalValues)
     }
-    alert(
-      '🎉 Loan Application Successfully Submitted!\n\nAll user data was preserved and verified across UI transitions.'
-    )
+    submitWizard(mergedValues)
   }
 
   return (
@@ -118,10 +123,23 @@ function App() {
               {showDebug ? 'Hide Debug' : 'Show Debug'}
             </button>
 
-            <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 flex items-center gap-1.5">
+            <span
+              className={`text-xs font-medium rounded-full px-3 py-1 flex items-center gap-1.5 border ${
+                socketStatus === 'connected'
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                  : socketStatus === 'error'
+                    ? 'text-rose-700 bg-rose-50 border-rose-200'
+                    : 'text-amber-700 bg-amber-50 border-amber-200'
+              }`}
+              title={sessionId ? `Session ${sessionId}` : 'Offline / reconnecting'}
+            >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  socketStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'
+                  socketStatus === 'connected'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : socketStatus === 'error'
+                      ? 'bg-rose-500'
+                      : 'bg-amber-400'
                 }`}
               />
               Socket: {socketStatus}
@@ -130,7 +148,40 @@ function App() {
         </div>
       </header>
 
-      {/* Redesign Notification Toast */}
+      {/* Non-blocking Redesign Loading Hint */}
+      {isAiOptimizing && (
+        <div className="max-w-5xl mx-auto px-4 pt-4">
+          <div className="bg-sky-50 border border-sky-200 text-sky-800 px-4 py-2.5 rounded-xl flex items-center justify-between text-xs shadow-2xs">
+            <div className="flex items-center gap-2">
+              <span className="inline-block w-2 h-2 rounded-full bg-sky-500 animate-ping" />
+              <span>{loadingHint || 'Optimizing form layout in the background...'}</span>
+            </div>
+            <span className="text-sky-600 font-medium">You can keep typing</span>
+          </div>
+        </div>
+      )}
+
+      {/* Non-blocking Redesign Failure Toast */}
+      {redesignFailedToast && (
+        <div className="max-w-5xl mx-auto px-4 pt-4">
+          <div
+            role="status"
+            className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl flex items-center justify-between text-xs shadow-2xs"
+          >
+            <span>{redesignFailedToast}</span>
+            <button
+              type="button"
+              onClick={dismissFailedToast}
+              className="ml-3 text-amber-700 hover:text-amber-950 font-semibold"
+              aria-label="Dismiss notification"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Redesign Notification Banner */}
       {redesignNotice && (
         <div className="max-w-5xl mx-auto px-4 pt-4">
           <div className="bg-aura-600 text-white px-4 py-3 rounded-xl shadow-lg flex items-center justify-between text-sm animate-slideDown">

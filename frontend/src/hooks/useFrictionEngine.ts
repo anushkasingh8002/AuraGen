@@ -28,7 +28,7 @@ interface PointSample {
 }
 
 interface Options {
-  sessionId: string
+  sessionId: string | null
   formSection: string
   enabled?: boolean
   onHighCognitiveLoad?: (snap: TelemetrySnapshot) => void
@@ -109,6 +109,7 @@ export function useFrictionEngine({
   const sessionStart       = useRef(Date.now())
   const batchTimer         = useRef<ReturnType<typeof setInterval> | null>(null)
   const lastScore          = useRef(0)
+  const serverScore        = useRef<number | null>(null)
 
   const recordError = useCallback((fieldId: string, now: number) => {
     errorRetries.current += 1
@@ -259,7 +260,8 @@ export function useFrictionEngine({
   // ── Batch flush loop (every 500 ms) ─────────────────────────────────────────
   const flushBatch = useCallback(() => {
     const velocity = calcWindowVelocity(mouseHistory.current)
-    const score = computeScore()
+    const localScore = computeScore()
+    const score = serverScore.current ?? localScore
     const snap: TelemetrySnapshot = {
       cognitiveLoadScore: score,
       cursorVelocity:     parseFloat(velocity.toFixed(3)),
@@ -275,15 +277,12 @@ export function useFrictionEngine({
     const batch = eventQueue.current.splice(0, MAX_BATCH_EVENTS)
     try {
       const socket = getSocket()
-      if (socket && socket.connected !== false) {
-        socket.emit('telemetry:batch', {
-          type: 'telemetry:batch',
-          sessionId,
-          payload: batch,
-        })
+      const activeSid = socket.getSessionId() ?? sessionId
+      if (socket.connected && activeSid) {
+        socket.emit('telemetry:batch', batch)
       }
     } catch {
-      /* not connected yet */
+      /* leave form usable offline */
     }
 
     if (Math.abs(score - lastScore.current) >= 5 || score >= HIGH_LOAD_THRESHOLD) {
@@ -295,6 +294,24 @@ export function useFrictionEngine({
     hesitation.current = Math.max(0, hesitation.current - 2)
     rageClicks.current = Math.max(0, rageClicks.current - 0.1)
   }, [computeScore, sessionId, onHighCognitiveLoad])
+
+  useEffect(() => {
+    const socket = getSocket()
+    const onScoreUpdate = (payload: { score?: number }) => {
+      if (typeof payload?.score === 'number' && Number.isFinite(payload.score)) {
+        serverScore.current = payload.score
+      }
+    }
+    const onDisconnect = () => {
+      serverScore.current = null
+    }
+    socket.on<{ score?: number }>('score:update', onScoreUpdate)
+    socket.on('disconnect', onDisconnect)
+    return () => {
+      socket.off<{ score?: number }>('score:update', onScoreUpdate)
+      socket.off('disconnect', onDisconnect)
+    }
+  }, [])
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -350,6 +367,7 @@ export function useFrictionEngine({
     errorRetries.current = 0
     activeField.current = null
     lastScore.current = 0
+    serverScore.current = null
   }, [])
 
   return { snapshot, reset }

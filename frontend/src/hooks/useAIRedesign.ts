@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { UIInstructions, UIMode, RedesignEventPayload } from '../types/ai.types'
 import { FormData } from '../types/form.types'
 import { flattenFormData, mergeFlatIntoFormData, buildSafeSnapshot } from '../lib/formDataBridge'
@@ -7,20 +7,76 @@ import { getSocket } from '../lib/socket'
 interface UseAIRedesignOptions {
   formData: FormData
   setFormData: React.Dispatch<React.SetStateAction<FormData>>
-  sessionId?: string
+  sessionId?: string | null
   currentFormSection?: string
+}
+
+const FAILURE_MESSAGES: Record<string, string> = {
+  snapshot_timeout: 'Form snapshot timed out — continuing with the full form.',
+  rate_limited: 'Too many redesign attempts right now — continuing with the full form.',
+  unavailable: 'AI layout helper is temporarily unavailable — please continue normally.',
+  timeout: 'Optimization took too long — keeping your current form.',
+  llm_error: 'Could not simplify layout right now — keeping your current form.',
+  invalid: 'Generated layout did not pass safety checks — keeping your current form.',
+  compile_error: 'Generated layout could not compile — keeping your current form.',
+}
+
+function formatFailureReason(reason?: string): string {
+  if (!reason) return 'Could not simplify the form right now — continuing normally.'
+  return (
+    FAILURE_MESSAGES[reason] ||
+    `Could not simplify the form (${reason}) — continuing normally.`
+  )
 }
 
 export function useAIRedesign({
   formData,
   setFormData,
-  sessionId = 'session-default',
+  sessionId = null,
   currentFormSection = 'personal',
 }: UseAIRedesignOptions) {
   const [uiMode, setUiMode] = useState<UIMode>('complex')
   const [instructions, setInstructions] = useState<UIInstructions | null>(null)
   const [isAiOptimizing, setIsAiOptimizing] = useState(false)
+  const [loadingHint, setLoadingHint] = useState<string | null>(null)
   const [redesignNotice, setRedesignNotice] = useState<string | null>(null)
+  const [redesignFailedToast, setRedesignFailedToast] = useState<string | null>(null)
+
+  const formDataRef = useRef(formData)
+  formDataRef.current = formData
+  const sectionRef = useRef(currentFormSection)
+  sectionRef.current = currentFormSection
+  const sessionIdRef = useRef(sessionId)
+  sessionIdRef.current = sessionId
+
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const showNotice = useCallback((message: string, durationMs = 5000) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    setRedesignNotice(message)
+    noticeTimer.current = setTimeout(() => {
+      setRedesignNotice(null)
+      noticeTimer.current = null
+    }, durationMs)
+  }, [])
+
+  const dismissFailedToast = useCallback(() => {
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current)
+      toastTimer.current = null
+    }
+    setRedesignFailedToast(null)
+  }, [])
+
+  const showFailedToast = useCallback((message: string, durationMs = 5000) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    setRedesignFailedToast(message)
+    toastTimer.current = setTimeout(() => {
+      setRedesignFailedToast(null)
+      toastTimer.current = null
+    }, durationMs)
+  }, [])
 
   // Sync flat values back into central form data immutably
   const handleValuesChange = useCallback(
@@ -33,27 +89,31 @@ export function useAIRedesign({
   // Switch back to the complex full form
   const cancelRedesign = useCallback(() => {
     setUiMode('complex')
-    setRedesignNotice('Returned to full multi-section form. All progress preserved.')
-    setTimeout(() => setRedesignNotice(null), 4000)
-  }, [])
+    setIsAiOptimizing(false)
+    setLoadingHint(null)
+    showNotice('Returned to full multi-section form. All progress preserved.', 4000)
+  }, [showNotice])
 
   // Trigger simplified UI with explicit instructions
   const activateSimplifiedUI = useCallback(
     (aiInstructions: UIInstructions) => {
       setInstructions(aiInstructions)
       setUiMode('simplified')
-      setRedesignNotice(
-        `AI simplified form activated: ${aiInstructions.reason || 'Optimized for focus'}`
+      setIsAiOptimizing(false)
+      setLoadingHint(null)
+      showNotice(
+        `AI simplified form activated: ${aiInstructions.reason || 'Optimized for focus'}`,
+        5000
       )
-      setTimeout(() => setRedesignNotice(null), 5000)
     },
-    []
+    [showNotice]
   )
 
   // Provide realistic simulated AI instructions for offline/mock demo
   const triggerSimulatedRedesign = useCallback(
     (customReason?: string, hotField?: string) => {
       setIsAiOptimizing(true)
+      setLoadingHint('Preparing simplified guided view...')
       setTimeout(() => {
         const fieldName = hotField || 'financial figures'
         const reason =
@@ -141,61 +201,141 @@ export function useAIRedesign({
           ],
         }
 
-        setIsAiOptimizing(false)
         activateSimplifiedUI(mockInstructions)
       }, 400)
     },
     [activateSimplifiedUI]
   )
 
-  // Listen to WebSocket server messages
+  const submitWizard = useCallback(
+    (submittedValues: Record<string, string>) => {
+      const socket = getSocket()
+      const activeSid = socket.getSessionId() ?? sessionIdRef.current
+      if (socket.connected && activeSid) {
+        socket.emit('wizard:submit', submittedValues)
+      } else {
+        showNotice('Application saved locally (offline mode).', 5000)
+      }
+    },
+    [showNotice]
+  )
+
+  // Listen to PROTOCOL_SPEC WebSocket server messages
   useEffect(() => {
     const socket = getSocket()
 
-    // Announce session start
-    socket.emit('session:start', {
-      sessionId,
-      formId: 'loan-application-v1',
-      section: currentFormSection,
-    })
-
-    // 1. Respond to snapshot requests from AI agent (sensitive values masked client-side)
-    const handleSnapshotRequest = (data: { requestId: string; reason?: string }) => {
-      socket.emit('snapshot:response', buildSafeSnapshot(data.requestId, formData))
+    const announceSession = () => {
+      socket.emit('session:start', {
+        formId: 'loan-application-v1',
+        section: sectionRef.current,
+      })
     }
 
-    // 2. Handle incoming redesign instructions from AI
-    const handleUIRedesign = (payload: RedesignEventPayload) => {
+    if (socket.connected && !socket.getSessionId()) {
+      announceSession()
+    }
+
+    const handleDisconnect = () => {
       setIsAiOptimizing(false)
-      if (payload?.instructions) {
-        activateSimplifiedUI(payload.instructions)
-      } else if (payload?.componentCode) {
-        triggerSimulatedRedesign(payload?.reason || 'AI agent generated simplified wizard')
+      setLoadingHint(null)
+    }
+
+    const handleRedesignStarted = (payload: RedesignEventPayload) => {
+      setIsAiOptimizing(true)
+      const targetField = payload?.friction?.field
+      setLoadingHint(
+        targetField
+          ? `Simplifying layout around "${targetField}"...`
+          : 'Simplifying layout to reduce cognitive load...'
+      )
+    }
+
+    const handleRedesignProgress = (payload: RedesignEventPayload) => {
+      if (typeof payload?.tokens === 'number') {
+        setLoadingHint(`Simplifying layout (${payload.tokens} tokens generated)...`)
       }
     }
 
-    socket.on('snapshot:request', handleSnapshotRequest)
-    socket.on('ui:instructions', handleUIRedesign)
-    socket.on('redesign:ready', handleUIRedesign)
-    socket.on('ai:redesign', handleUIRedesign)
+    // 1. Respond to snapshot requests from AI agent (sensitive values masked client-side)
+    const handleSnapshotRequest = (data: { requestId: string; reason?: string }) => {
+      if (!data?.requestId) return
+      socket.emit('snapshot:response', buildSafeSnapshot(data.requestId, formDataRef.current))
+    }
+
+    // 2. Handle incoming redesign instructions / compiled wizard from AI
+    const handleUIRedesign = (payload: RedesignEventPayload) => {
+      setIsAiOptimizing(false)
+      setLoadingHint(null)
+      if (payload?.instructions) {
+        activateSimplifiedUI(payload.instructions)
+      } else if (payload?.code || payload?.componentCode) {
+        setInstructions(null)
+        setUiMode('simplified')
+        showNotice(
+          payload?.cached
+            ? 'AI simplified wizard activated (cached layout).'
+            : 'AI simplified wizard activated.',
+          5000
+        )
+      }
+    }
+
+    // 3. Handle redesign failure without blocking the user or losing current form
+    const handleRedesignFailed = (payload: { reason?: string }) => {
+      setIsAiOptimizing(false)
+      setLoadingHint(null)
+      showFailedToast(formatFailureReason(payload?.reason))
+    }
+
+    // 4. Handle submission acknowledgment
+    const handleSubmitAck = (payload: { ok?: boolean }) => {
+      if (payload?.ok !== false) {
+        showNotice('Loan application submitted successfully.', 5000)
+      } else {
+        showFailedToast('Submission could not be confirmed by server.')
+      }
+    }
+
+    socket.on('connect', announceSession)
+    socket.on('disconnect', handleDisconnect)
+    socket.on<RedesignEventPayload>('redesign:started', handleRedesignStarted)
+    socket.on<RedesignEventPayload>('redesign:progress', handleRedesignProgress)
+    socket.on<{ requestId: string; reason?: string }>('snapshot:request', handleSnapshotRequest)
+    socket.on<RedesignEventPayload>('ui:instructions', handleUIRedesign)
+    socket.on<RedesignEventPayload>('redesign:ready', handleUIRedesign)
+    socket.on<RedesignEventPayload>('ai:redesign', handleUIRedesign)
+    socket.on<{ reason?: string }>('redesign:failed', handleRedesignFailed)
+    socket.on<{ ok?: boolean }>('submit:ack', handleSubmitAck)
 
     return () => {
-      socket.off('snapshot:request', handleSnapshotRequest)
-      socket.off('ui:instructions', handleUIRedesign)
-      socket.off('redesign:ready', handleUIRedesign)
-      socket.off('ai:redesign', handleUIRedesign)
+      socket.off('connect', announceSession)
+      socket.off('disconnect', handleDisconnect)
+      socket.off<RedesignEventPayload>('redesign:started', handleRedesignStarted)
+      socket.off<RedesignEventPayload>('redesign:progress', handleRedesignProgress)
+      socket.off<{ requestId: string; reason?: string }>('snapshot:request', handleSnapshotRequest)
+      socket.off<RedesignEventPayload>('ui:instructions', handleUIRedesign)
+      socket.off<RedesignEventPayload>('redesign:ready', handleUIRedesign)
+      socket.off<RedesignEventPayload>('ai:redesign', handleUIRedesign)
+      socket.off<{ reason?: string }>('redesign:failed', handleRedesignFailed)
+      socket.off<{ ok?: boolean }>('submit:ack', handleSubmitAck)
+      if (noticeTimer.current) clearTimeout(noticeTimer.current)
+      if (toastTimer.current) clearTimeout(toastTimer.current)
     }
-  }, [formData, sessionId, currentFormSection, activateSimplifiedUI, triggerSimulatedRedesign])
+  }, [activateSimplifiedUI, showNotice, showFailedToast])
 
   return {
     uiMode,
     instructions,
     isAiOptimizing,
+    loadingHint,
     redesignNotice,
+    redesignFailedToast,
+    dismissFailedToast,
     flattenedValues: flattenFormData(formData),
     handleValuesChange,
     cancelRedesign,
     activateSimplifiedUI,
     triggerSimulatedRedesign,
+    submitWizard,
   }
 }

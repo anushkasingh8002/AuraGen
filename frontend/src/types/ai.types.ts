@@ -31,6 +31,16 @@ export type UIMode = 'complex' | 'simplified'
 
 export interface RedesignEventPayload {
   requestId?: string
+  componentId?: string
+  version?: number
+  code?: string
+  cached?: boolean
+  ms?: number
+  tokens?: number
+  friction?: {
+    field?: string | null
+    score?: number
+  }
   instructions?: UIInstructions
   componentCode?: string
   reason?: string
