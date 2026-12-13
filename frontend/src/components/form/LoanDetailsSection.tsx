@@ -1,33 +1,6 @@
 import { FormData } from '../../types/form.types'
 import { InputField, SelectField, TextareaField, FormSection } from '../ui'
-
-const LOAN_TYPES = [
-  { value: 'personal',   label: 'Personal Loan' },
-  { value: 'home',       label: 'Home Mortgage' },
-  { value: 'auto',       label: 'Auto Loan' },
-  { value: 'business',   label: 'Business Loan' },
-  { value: 'student',    label: 'Student Loan' },
-  { value: 'refinance',  label: 'Refinance' },
-]
-
-const LOAN_TERMS = [
-  { value: '12',  label: '12 months (1 year)' },
-  { value: '24',  label: '24 months (2 years)' },
-  { value: '36',  label: '36 months (3 years)' },
-  { value: '60',  label: '60 months (5 years)' },
-  { value: '84',  label: '84 months (7 years)' },
-  { value: '120', label: '120 months (10 years)' },
-  { value: '180', label: '180 months (15 years)' },
-  { value: '360', label: '360 months (30 years)' },
-]
-
-const COLLATERAL_TYPES = [
-  { value: 'none',     label: 'None (Unsecured)' },
-  { value: 'property', label: 'Real Estate / Property' },
-  { value: 'vehicle',  label: 'Vehicle' },
-  { value: 'savings',  label: 'Savings Account' },
-  { value: 'other',    label: 'Other Assets' },
-]
+import { LOAN_TYPES, LOAN_TERMS, COLLATERAL_TYPES } from '../../lib/formSchemaOptions'
 
 interface Props {
   data: FormData['loan']

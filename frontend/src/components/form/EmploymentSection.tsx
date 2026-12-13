@@ -1,14 +1,6 @@
 import { FormData } from '../../types/form.types'
 import { InputField, SelectField, FormSection } from '../ui'
-
-const EMPLOYMENT_STATUS = [
-  { value: 'full-time',     label: 'Full-Time Employed' },
-  { value: 'part-time',     label: 'Part-Time Employed' },
-  { value: 'self-employed', label: 'Self-Employed' },
-  { value: 'unemployed',    label: 'Unemployed' },
-  { value: 'retired',       label: 'Retired' },
-  { value: 'student',       label: 'Student' },
-]
+import { EMPLOYMENT_STATUS } from '../../lib/formSchemaOptions'
 
 interface Props {
   data: FormData['employment']

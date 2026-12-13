@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { UIInstructions, UIMode, RedesignEventPayload } from '../types/ai.types'
 import { FormData } from '../types/form.types'
-import { flattenFormData, mergeFlatIntoFormData, buildFormSchema } from '../lib/formDataBridge'
+import { flattenFormData, mergeFlatIntoFormData, buildSafeSnapshot } from '../lib/formDataBridge'
 import { getSocket } from '../lib/socket'
 
 interface UseAIRedesignOptions {
@@ -159,16 +159,9 @@ export function useAIRedesign({
       section: currentFormSection,
     })
 
-    // 1. Respond to snapshot requests from AI agent
+    // 1. Respond to snapshot requests from AI agent (sensitive values masked client-side)
     const handleSnapshotRequest = (data: { requestId: string; reason?: string }) => {
-      const flat = flattenFormData(formData)
-      const schema = buildFormSchema()
-
-      socket.emit('snapshot:response', {
-        requestId: data.requestId,
-        schema,
-        values: flat,
-      })
+      socket.emit('snapshot:response', buildSafeSnapshot(data.requestId, formData))
     }
 
     // 2. Handle incoming redesign instructions from AI

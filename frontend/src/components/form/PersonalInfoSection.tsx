@@ -1,24 +1,6 @@
 import { FormData } from '../../types/form.types'
 import { InputField, SelectField, FormSection } from '../ui'
-
-const US_STATES = [
-  { value: 'AL', label: 'Alabama' },   { value: 'AK', label: 'Alaska' },
-  { value: 'AZ', label: 'Arizona' },   { value: 'CA', label: 'California' },
-  { value: 'CO', label: 'Colorado' },  { value: 'FL', label: 'Florida' },
-  { value: 'GA', label: 'Georgia' },   { value: 'IL', label: 'Illinois' },
-  { value: 'MA', label: 'Massachusetts' }, { value: 'MI', label: 'Michigan' },
-  { value: 'NJ', label: 'New Jersey' }, { value: 'NY', label: 'New York' },
-  { value: 'OH', label: 'Ohio' },       { value: 'PA', label: 'Pennsylvania' },
-  { value: 'TX', label: 'Texas' },      { value: 'WA', label: 'Washington' },
-  { value: 'Other', label: 'Other' },
-]
-
-const MARITAL_STATUS = [
-  { value: 'single',   label: 'Single' },
-  { value: 'married',  label: 'Married' },
-  { value: 'divorced', label: 'Divorced' },
-  { value: 'widowed',  label: 'Widowed' },
-]
+import { US_STATES, MARITAL_STATUS } from '../../lib/formSchemaOptions'
 
 interface Props {
   data: FormData['personal']
