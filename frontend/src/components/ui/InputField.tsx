@@ -3,19 +3,24 @@ import clsx from 'clsx'
 
 interface InputFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   id?: string
-  label: string
+  label?: string
   error?: string
   hint?: string
+  helperText?: string
 }
 
 const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
-  ({ id, label, error, hint, className, ...props }, ref) => {
+  ({ id, label, error, hint, helperText, className, ...props }, ref) => {
+    const resolvedHint = helperText ?? hint
+
     return (
       <div className="flex flex-col gap-1" data-field-id={id}>
-        <label htmlFor={id} className="label-base">
-          {label}
-          {props.required && <span className="text-red-500 ml-0.5">*</span>}
-        </label>
+        {label && (
+          <label htmlFor={id} className="label-base">
+            {label}
+            {props.required && <span className="text-red-500 ml-0.5">*</span>}
+          </label>
+        )}
         <input
           ref={ref}
           id={id}
@@ -28,7 +33,9 @@ const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
           )}
           {...props}
         />
-        {hint && !error && <p className="text-xs text-slate-400 mt-1">{hint}</p>}
+        {resolvedHint && !error && (
+          <p className="text-xs text-slate-400 mt-1">{resolvedHint}</p>
+        )}
         {error && <p className="error-text">{error}</p>}
       </div>
     )

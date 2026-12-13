@@ -7,7 +7,8 @@ interface ProgressBarProps {
 }
 
 export default function ProgressBar({ current, total, className }: ProgressBarProps) {
-  const percentage = Math.min(Math.max(Math.round((current / total) * 100), 0), 100)
+  const percentage =
+    total > 0 ? Math.min(Math.max(Math.round((current / total) * 100), 0), 100) : 0
 
   return (
     <div className={clsx('w-full space-y-1', className)}>

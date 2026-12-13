@@ -13,6 +13,7 @@
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
+      "@/ui": ["src/components/ui"],
       "@/*": ["src/*"]
     },
     "strict": true,

@@ -3,9 +3,10 @@ import clsx from 'clsx'
 
 interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   id?: string
-  label: string
+  label?: string
   error?: string
   hint?: string
+  helperText?: string
   options: { value: string; label: string }[]
   placeholder?: string
 }
@@ -15,17 +16,22 @@ export default function SelectField({
   label,
   error,
   hint,
+  helperText,
   options,
   placeholder,
   className,
   ...props
 }: SelectFieldProps) {
+  const resolvedHint = helperText ?? hint
+
   return (
     <div className="flex flex-col gap-1" data-field-id={id}>
-      <label htmlFor={id} className="label-base">
-        {label}
-        {props.required && <span className="text-red-500 ml-0.5">*</span>}
-      </label>
+      {label && (
+        <label htmlFor={id} className="label-base">
+          {label}
+          {props.required && <span className="text-red-500 ml-0.5">*</span>}
+        </label>
+      )}
       <select
         id={id}
         name={id}
@@ -43,7 +49,9 @@ export default function SelectField({
           </option>
         ))}
       </select>
-      {hint && !error && <p className="text-xs text-slate-400 mt-1">{hint}</p>}
+      {resolvedHint && !error && (
+        <p className="text-xs text-slate-400 mt-1">{resolvedHint}</p>
+      )}
       {error && <p className="error-text">{error}</p>}
     </div>
   )
