@@ -5,6 +5,7 @@ import { useAIRedesign } from './hooks/useAIRedesign'
 import LoanApplicationForm from './components/form/LoanApplicationForm'
 import SimplifiedLoanWizard from './components/form/SimplifiedLoanWizard'
 import DynamicUIInstructionRenderer from './components/form/DynamicUIInstructionRenderer'
+import DynamicCodeRenderer from './components/form/DynamicCodeRenderer'
 import CognitiveLoadIndicator from './components/debug/CognitiveLoadIndicator'
 import { useSocketConnection } from './hooks/useSocketConnection'
 
@@ -29,6 +30,7 @@ function App() {
   const {
     uiMode,
     instructions,
+    compiledComponent,
     isAiOptimizing,
     loadingHint,
     redesignNotice,
@@ -37,6 +39,8 @@ function App() {
     flattenedValues,
     handleValuesChange,
     cancelRedesign,
+    handleCompiledFail,
+    sendRenderResult,
     triggerSimulatedRedesign,
     submitWizard,
   } = useAIRedesign({
@@ -200,7 +204,29 @@ function App() {
       <main className="max-w-5xl mx-auto px-4 py-8">
         {uiMode === 'simplified' ? (
           <div>
-            {instructions ? (
+            {compiledComponent ? (
+              <div className="space-y-4">
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={cancelRedesign}
+                    className="text-xs text-slate-600 hover:text-slate-900 underline font-medium"
+                  >
+                    ← Back to full form
+                  </button>
+                </div>
+                <DynamicCodeRenderer
+                  code={compiledComponent.code}
+                  componentId={compiledComponent.componentId}
+                  initialValues={flattenedValues}
+                  onChange={handleValuesChange}
+                  onSubmit={handleSubmit}
+                  onCancel={cancelRedesign}
+                  onFail={handleCompiledFail}
+                  onResult={sendRenderResult}
+                />
+              </div>
+            ) : instructions ? (
               <DynamicUIInstructionRenderer
                 instructions={instructions}
                 initialValues={flattenedValues}

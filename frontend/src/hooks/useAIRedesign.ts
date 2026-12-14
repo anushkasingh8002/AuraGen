@@ -11,6 +11,13 @@ interface UseAIRedesignOptions {
   currentFormSection?: string
 }
 
+const RENDER_COMPILED_CODE = import.meta.env.VITE_RENDER_COMPILED_CODE === 'true'
+
+export interface CompiledComponentState {
+  code: string
+  componentId: string
+}
+
 const FAILURE_MESSAGES: Record<string, string> = {
   snapshot_timeout: 'Form snapshot timed out — continuing with the full form.',
   rate_limited: 'Too many redesign attempts right now — continuing with the full form.',
@@ -37,6 +44,7 @@ export function useAIRedesign({
 }: UseAIRedesignOptions) {
   const [uiMode, setUiMode] = useState<UIMode>('complex')
   const [instructions, setInstructions] = useState<UIInstructions | null>(null)
+  const [compiledComponent, setCompiledComponent] = useState<CompiledComponentState | null>(null)
   const [isAiOptimizing, setIsAiOptimizing] = useState(false)
   const [loadingHint, setLoadingHint] = useState<string | null>(null)
   const [redesignNotice, setRedesignNotice] = useState<string | null>(null)
@@ -48,6 +56,8 @@ export function useAIRedesign({
   sectionRef.current = currentFormSection
   const sessionIdRef = useRef(sessionId)
   sessionIdRef.current = sessionId
+  const instructionsRef = useRef(instructions)
+  instructionsRef.current = instructions
 
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -89,6 +99,7 @@ export function useAIRedesign({
   // Switch back to the complex full form
   const cancelRedesign = useCallback(() => {
     setUiMode('complex')
+    setCompiledComponent(null)
     setIsAiOptimizing(false)
     setLoadingHint(null)
     showNotice('Returned to full multi-section form. All progress preserved.', 4000)
@@ -97,6 +108,7 @@ export function useAIRedesign({
   // Trigger simplified UI with explicit instructions
   const activateSimplifiedUI = useCallback(
     (aiInstructions: UIInstructions) => {
+      setCompiledComponent(null)
       setInstructions(aiInstructions)
       setUiMode('simplified')
       setIsAiOptimizing(false)
@@ -107,6 +119,29 @@ export function useAIRedesign({
       )
     },
     [showNotice]
+  )
+
+  const handleCompiledFail = useCallback(() => {
+    setCompiledComponent(null)
+    if (!instructionsRef.current) {
+      setUiMode('complex')
+    }
+    showFailedToast('Could not render AI component — fell back safely.', 5000)
+  }, [showFailedToast])
+
+  const sendRenderResult = useCallback(
+    (result: { componentId: string; ok: boolean; error?: string }) => {
+      if (!RENDER_COMPILED_CODE) return
+      const socket = getSocket()
+      const activeSid = socket.getSessionId() ?? sessionIdRef.current
+      if (!socket.connected || !activeSid) return
+      socket.emit('render:result', {
+        ok: result.ok,
+        componentId: result.componentId,
+        ...(result.ok ? {} : { error: String(result.error || 'Render error').slice(0, 200) }),
+      })
+    },
+    []
   )
 
   // Provide realistic simulated AI instructions for offline/mock demo
@@ -262,13 +297,35 @@ export function useAIRedesign({
       socket.emit('snapshot:response', buildSafeSnapshot(data.requestId, formDataRef.current))
     }
 
-    // 2. Handle incoming redesign instructions / compiled wizard from AI
+    // 2. Compiled CommonJS code is executed in DynamicCodeRenderer only when VITE_RENDER_COMPILED_CODE="true";
+    // otherwise keep existing JSON-instruction / SimplifiedLoanWizard fallback and send nothing extra.
     const handleUIRedesign = (payload: RedesignEventPayload) => {
       setIsAiOptimizing(false)
       setLoadingHint(null)
+
+      if (
+        RENDER_COMPILED_CODE &&
+        typeof payload?.code === 'string' &&
+        payload.code.trim().length > 0
+      ) {
+        const componentId =
+          typeof payload.componentId === 'string' ? payload.componentId : ''
+        setInstructions(payload?.instructions ?? null)
+        setCompiledComponent({ code: payload.code, componentId })
+        setUiMode('simplified')
+        showNotice(
+          payload?.cached
+            ? 'AI simplified wizard activated (cached layout).'
+            : 'AI simplified wizard activated.',
+          5000
+        )
+        return
+      }
+
       if (payload?.instructions) {
         activateSimplifiedUI(payload.instructions)
       } else if (payload?.code || payload?.componentCode) {
+        setCompiledComponent(null)
         setInstructions(null)
         setUiMode('simplified')
         showNotice(
@@ -326,6 +383,7 @@ export function useAIRedesign({
   return {
     uiMode,
     instructions,
+    compiledComponent,
     isAiOptimizing,
     loadingHint,
     redesignNotice,
@@ -334,6 +392,8 @@ export function useAIRedesign({
     flattenedValues: flattenFormData(formData),
     handleValuesChange,
     cancelRedesign,
+    handleCompiledFail,
+    sendRenderResult,
     activateSimplifiedUI,
     triggerSimulatedRedesign,
     submitWizard,
