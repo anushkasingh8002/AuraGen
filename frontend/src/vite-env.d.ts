@@ -4,6 +4,7 @@ interface ImportMetaEnv {
   readonly VITE_WS_URL?: string
   readonly VITE_SOCKET_URL?: string
   readonly VITE_RENDER_COMPILED_CODE?: string
+  readonly VITE_DEBUG_RECORDER?: string
 }
 
 interface ImportMeta {

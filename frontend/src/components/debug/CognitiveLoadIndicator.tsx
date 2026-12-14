@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { TelemetrySnapshot } from '../../types/telemetry.types'
 import { useSocketConnection } from '../../hooks/useSocketConnection'
+import { useCalibrationRecorder } from '../../hooks/useCalibrationRecorder'
 
 interface Props {
   snapshot: TelemetrySnapshot
@@ -20,6 +21,7 @@ function Bar({ value, color }: { value: number; color: string }) {
 
 export default function CognitiveLoadIndicator({ snapshot, visible = true }: Props) {
   const { status } = useSocketConnection()
+  const recorder = useCalibrationRecorder()
   if (!visible) return null
 
   const score = snapshot.cognitiveLoadScore
@@ -70,6 +72,48 @@ export default function CognitiveLoadIndicator({ snapshot, visible = true }: Pro
       {snapshot.activeField && (
         <div className="mt-2 text-slate-400">
           Field: <span className="font-medium text-aura-600">{snapshot.activeField}</span>
+        </div>
+      )}
+
+      {recorder.enabled && (
+        <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-2">
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span>Recorder ({recorder.rowCount})</span>
+            <span className="font-semibold text-slate-700">{recorder.label}</span>
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => recorder.markLabel('calm')}
+              className={clsx(
+                'flex-1 px-2 py-1 text-[11px] font-medium rounded-md border transition-colors',
+                recorder.label === 'calm'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              )}
+            >
+              Mark calm
+            </button>
+            <button
+              type="button"
+              onClick={() => recorder.markLabel('confused')}
+              className={clsx(
+                'flex-1 px-2 py-1 text-[11px] font-medium rounded-md border transition-colors',
+                recorder.label === 'confused'
+                  ? 'bg-rose-50 text-rose-700 border-rose-300'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              )}
+            >
+              Mark confused
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={recorder.downloadCsv}
+            className="w-full px-2 py-1 text-[11px] font-medium rounded-md bg-aura-50 text-aura-700 border border-aura-200 hover:bg-aura-100 transition-colors"
+          >
+            Download CSV
+          </button>
         </div>
       )}
     </div>
