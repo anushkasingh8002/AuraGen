@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useFormState } from './hooks/useFormState'
 import { useFrictionEngine } from './hooks/useFrictionEngine'
 import { useAIRedesign } from './hooks/useAIRedesign'
@@ -22,6 +23,11 @@ function App() {
   const { formData, setFormData, currentStep } = formState
   const { status: socketStatus, sessionId } = useSocketConnection()
   const [showDebug, setShowDebug] = useState(true)
+  const prefersReducedMotion = useReducedMotion() ?? false
+
+  const morphDuration = prefersReducedMotion ? 0.15 : 0.35
+  const morphOffsetY = prefersReducedMotion ? 0 : 12
+  const morphTransition = { duration: morphDuration, ease: 'easeInOut' as const }
 
   // Current active section name for telemetry
   const activeSection = SECTION_NAMES[currentStep] || 'general'
@@ -202,50 +208,65 @@ function App() {
 
       {/* Main Content Area */}
       <main className="max-w-5xl mx-auto px-4 py-8">
-        {uiMode === 'simplified' ? (
-          <div>
-            {compiledComponent ? (
-              <div className="space-y-4">
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={cancelRedesign}
-                    className="text-xs text-slate-600 hover:text-slate-900 underline font-medium"
-                  >
-                    ← Back to full form
-                  </button>
+        <motion.div
+          layout={!prefersReducedMotion}
+          transition={{ layout: morphTransition }}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={uiMode}
+              initial={{ opacity: 0, y: morphOffsetY }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -morphOffsetY }}
+              transition={morphTransition}
+            >
+              {uiMode === 'simplified' ? (
+                <div>
+                  {compiledComponent ? (
+                    <div className="space-y-4">
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={cancelRedesign}
+                          className="text-xs text-slate-600 hover:text-slate-900 underline font-medium"
+                        >
+                          ← Back to full form
+                        </button>
+                      </div>
+                      <DynamicCodeRenderer
+                        code={compiledComponent.code}
+                        componentId={compiledComponent.componentId}
+                        initialValues={flattenedValues}
+                        onChange={handleValuesChange}
+                        onSubmit={handleSubmit}
+                        onCancel={cancelRedesign}
+                        onFail={handleCompiledFail}
+                        onResult={sendRenderResult}
+                      />
+                    </div>
+                  ) : instructions ? (
+                    <DynamicUIInstructionRenderer
+                      instructions={instructions}
+                      initialValues={flattenedValues}
+                      onChange={handleValuesChange}
+                      onSubmit={handleSubmit}
+                      onCancel={cancelRedesign}
+                    />
+                  ) : (
+                    <SimplifiedLoanWizard
+                      initialValues={flattenedValues}
+                      onChange={handleValuesChange}
+                      onSubmit={handleSubmit}
+                      onCancel={cancelRedesign}
+                    />
+                  )}
                 </div>
-                <DynamicCodeRenderer
-                  code={compiledComponent.code}
-                  componentId={compiledComponent.componentId}
-                  initialValues={flattenedValues}
-                  onChange={handleValuesChange}
-                  onSubmit={handleSubmit}
-                  onCancel={cancelRedesign}
-                  onFail={handleCompiledFail}
-                  onResult={sendRenderResult}
-                />
-              </div>
-            ) : instructions ? (
-              <DynamicUIInstructionRenderer
-                instructions={instructions}
-                initialValues={flattenedValues}
-                onChange={handleValuesChange}
-                onSubmit={handleSubmit}
-                onCancel={cancelRedesign}
-              />
-            ) : (
-              <SimplifiedLoanWizard
-                initialValues={flattenedValues}
-                onChange={handleValuesChange}
-                onSubmit={handleSubmit}
-                onCancel={cancelRedesign}
-              />
-            )}
-          </div>
-        ) : (
-          <LoanApplicationForm {...formState} />
-        )}
+              ) : (
+                <LoanApplicationForm {...formState} />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </motion.div>
       </main>
 
       {/* Dev telemetry HUD / indicator */}
