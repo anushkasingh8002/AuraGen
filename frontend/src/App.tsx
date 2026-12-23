@@ -78,6 +78,109 @@ function ProgressMetric({
   )
 }
 
+function ModeControls({
+  autoModeEnabled,
+  uiMode,
+  enableAutoMode,
+  setManualMode,
+}: {
+  autoModeEnabled: boolean
+  uiMode: 'complex' | 'guided' | 'simplified'
+  enableAutoMode: () => void
+  setManualMode: (mode: 'complex' | 'guided' | 'simplified') => void
+}) {
+  const modes = [
+    {
+      id: 'complex' as const,
+      label: 'Standard',
+      active: 'bg-indigo-500 text-white',
+      hover: 'hover:border-indigo-400/50',
+    },
+    {
+      id: 'guided' as const,
+      label: 'Guided',
+      active: 'bg-amber-500 text-white',
+      hover: 'hover:border-amber-400/50',
+    },
+    {
+      id: 'simplified' as const,
+      label: 'Simplified',
+      active: 'bg-rose-500 text-white',
+      hover: 'hover:border-rose-400/50',
+    },
+  ]
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#111C30] p-5">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h3 className="text-lg font-bold">Experience controls</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Choose how the application interface adapts.
+          </p>
+        </div>
+        <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+          autoModeEnabled
+            ? 'border border-cyan-400/30 bg-cyan-400/10 text-cyan-300'
+            : 'border border-indigo-400/30 bg-indigo-400/10 text-indigo-300'
+        }`}>
+          {autoModeEnabled ? 'Automatic mode active' : 'Manual mode active'}
+        </span>
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button
+          onClick={enableAutoMode}
+          className={`rounded-xl px-5 py-3 text-sm font-semibold transition ${
+            autoModeEnabled
+              ? 'bg-cyan-500 text-white'
+              : 'border border-white/15 text-slate-300 hover:border-cyan-400/50'
+          }`}
+        >
+          Auto Mode {autoModeEnabled ? '✓' : ''}
+        </button>
+
+        {modes.map((mode) => {
+          const isActive = !autoModeEnabled && uiMode === mode.id
+
+          return (
+            <button
+              key={mode.id}
+              onClick={() => setManualMode(mode.id)}
+              className={`rounded-xl border px-5 py-3 text-sm font-semibold transition ${
+                isActive
+                  ? `${mode.active} border-transparent`
+                  : `border-white/15 text-slate-300 ${mode.hover}`
+              }`}
+            >
+              {mode.label}
+              {isActive ? ' ✓' : ''}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
+        <p className="text-xs uppercase tracking-widest text-slate-500">
+          Current experience
+        </p>
+        <p className="mt-2 text-lg font-bold text-cyan-300">
+          {uiMode === 'complex'
+            ? 'Standard'
+            : uiMode === 'guided'
+              ? 'Guided'
+              : 'Simplified'}
+        </p>
+        <p className="mt-1 text-xs text-slate-400">
+          {autoModeEnabled
+            ? 'AuraGen can change the experience based on sustained friction signals.'
+            : 'Your selected experience stays under manual control.'}
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function App() {
   const formState = useFormState()
   const { formData, setFormData, currentStep } = formState
@@ -120,7 +223,6 @@ function App() {
 
   const activeSection = SECTION_NAMES[currentStep] || 'general'
 
-  // Get the latest friction snapshot before initializing the AI redesign hook.
   const { snapshot } = useFrictionEngine({
     sessionId: 'session-live',
     formSection: activeSection,
@@ -136,6 +238,9 @@ function App() {
     handleValuesChange,
     cancelRedesign,
     triggerSimulatedRedesign,
+    autoModeEnabled,
+    setManualMode,
+    enableAutoMode,
   } = useAIRedesign({
     formData,
     setFormData,
@@ -146,6 +251,7 @@ function App() {
 
   const score = Math.round(snapshot.cognitiveLoadScore ?? 0)
   const frictionLevel = score < 35 ? 'Low' : score < 70 ? 'Moderate' : 'High'
+
   const frictionColor =
     score < 35 ? 'text-emerald-300' :
     score < 70 ? 'text-amber-300' : 'text-rose-300'
@@ -252,7 +358,8 @@ function App() {
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
         {redesignNotice && (
           <div className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-4 py-3 text-sm text-cyan-100">
-            ✦ {redesignNotice} <span className="ml-2 text-cyan-300">· Data preserved</span>
+            ✦ {redesignNotice}
+            <span className="ml-2 text-cyan-300">· Data preserved</span>
           </div>
         )}
 
@@ -299,6 +406,7 @@ function App() {
                     ● LIVE
                   </span>
                 </div>
+
                 <div className="mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:justify-between">
                   <div className="relative flex h-40 w-40 items-center justify-center rounded-full border-[10px] border-slate-700/70">
                     <div className="absolute inset-0 rounded-full border-[10px] border-transparent border-t-cyan-400 border-r-indigo-400" style={{ transform: `rotate(${score * 3.6}deg)` }} />
@@ -307,13 +415,18 @@ function App() {
                       <p className="text-xs text-slate-500">out of 100</p>
                     </div>
                   </div>
+
                   <div className="w-full space-y-4 sm:max-w-xs">
                     <div>
                       <p className="text-sm text-slate-400">Current friction state</p>
                       <p className={`mt-1 text-2xl font-bold ${frictionColor}`}>{frictionLevel}</p>
                     </div>
                     <p className="text-sm leading-6 text-slate-400">
-                      {score < 35 ? 'The current session indicates a low-friction experience.' : score < 70 ? 'Moderate friction detected. A guided experience may help.' : 'High friction detected. A simplified experience may help.'}
+                      {score < 35
+                        ? 'The current session indicates a low-friction experience.'
+                        : score < 70
+                          ? 'Moderate friction detected. A guided experience may help.'
+                          : 'High friction detected. A simplified experience may help.'}
                     </p>
                     <button onClick={() => setActiveTab('friction')} className="text-sm font-semibold text-cyan-300 hover:text-cyan-200">
                       Explore friction analytics →
@@ -327,8 +440,12 @@ function App() {
                 <h3 className="mt-1 text-xl font-bold">Experience mode</h3>
                 <div className="mt-6 rounded-xl border border-indigo-400/20 bg-indigo-400/10 p-4">
                   <p className="text-xs text-indigo-300">CURRENT MODE</p>
-                  <p className="mt-2 text-2xl font-bold capitalize">{uiMode === 'complex' ? 'Standard' : uiMode}</p>
-                  <p className="mt-2 text-xs text-slate-400">Mode adapts to sustained cognitive-load signals.</p>
+                  <p className="mt-2 text-2xl font-bold capitalize">
+                    {uiMode === 'complex' ? 'Standard' : uiMode}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-400">
+                    {autoModeEnabled ? 'Automatic adaptation is enabled.' : 'Manual mode is enabled.'}
+                  </p>
                 </div>
                 <button onClick={() => setActiveTab('ai')} className="mt-5 w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-300">
                   Open Adaptive AI Engine →
@@ -380,7 +497,10 @@ function App() {
               <div className="mt-7 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-slate-500">Cursor velocity</p>
-                  <p className="mt-1 text-xl font-bold text-cyan-300">{(snapshot.cursorVelocity ?? 0).toFixed(3)} <span className="text-xs font-normal text-slate-500">px/ms</span></p>
+                  <p className="mt-1 text-xl font-bold text-cyan-300">
+                    {(snapshot.cursorVelocity ?? 0).toFixed(3)}
+                    <span className="text-xs font-normal text-slate-500"> px/ms</span>
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">Active field</p>
@@ -396,7 +516,9 @@ function App() {
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Intelligent adaptation</p>
               <h2 className="mt-2 text-3xl font-bold">Adaptive AI Engine</h2>
-              <p className="mt-2 text-sm text-slate-400">Explore the experience modes and friction thresholds.</p>
+              <p className="mt-2 text-sm text-slate-400">
+                Understand cognitive load and control how AuraGen adapts the application.
+              </p>
             </div>
 
             <div className="rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-indigo-500/15 to-cyan-500/10 p-6">
@@ -408,13 +530,16 @@ function App() {
               <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800">
                 <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500" style={{ width: `${score}%` }} />
               </div>
+              <p className="mt-3 text-xs text-slate-400">
+                Score range: 0–100. Higher values indicate more detected interaction friction.
+              </p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">
               {[
-                { name: 'Standard', range: '0–34', desc: 'Full application experience', color: 'emerald' },
-                { name: 'Guided', range: '35–69', desc: 'Additional guidance and support', color: 'amber' },
-                { name: 'Simplified', range: '70–100', desc: 'Reduced-complexity experience', color: 'rose' },
+                { name: 'Standard', range: '0–34', desc: 'Full application experience' },
+                { name: 'Guided', range: '35–69', desc: 'Additional guidance and support' },
+                { name: 'Simplified', range: '70–100', desc: 'Reduced-complexity experience' },
               ].map((mode) => (
                 <div key={mode.name} className="rounded-2xl border border-white/10 bg-[#111C30] p-5">
                   <p className="text-xs uppercase tracking-widest text-slate-500">Score range {mode.range}</p>
@@ -424,19 +549,31 @@ function App() {
               ))}
             </div>
 
+            <ModeControls
+              autoModeEnabled={autoModeEnabled}
+              uiMode={uiMode}
+              enableAutoMode={enableAutoMode}
+              setManualMode={setManualMode}
+            />
+
             <div className="rounded-2xl border border-white/10 bg-[#111C30] p-6">
-              <h3 className="text-lg font-bold">AI redesign controls</h3>
-              <p className="mt-2 text-sm text-slate-400">Automatic adaptation uses sustained cognitive-load signals. You can also preview the simplified interface manually.</p>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <button onClick={cancelRedesign} className="rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/40">
-                  Return to standard form
-                </button>
-                <button onClick={() => triggerSimulatedRedesign()} disabled={isAiOptimizing || uiMode === 'simplified'} className="rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110 disabled:opacity-50">
-                  {isAiOptimizing ? 'Optimizing…' : uiMode === 'simplified' ? 'Simplified mode active' : '✦ Simulate AI redesign'}
-                </button>
-              </div>
+              <h3 className="text-lg font-bold">AI redesign preview</h3>
+              <p className="mt-2 text-sm text-slate-400">
+                Preview the simplified application experience using the current form data.
+              </p>
+              <button
+                onClick={() => triggerSimulatedRedesign()}
+                disabled={isAiOptimizing || uiMode === 'simplified'}
+                className="mt-5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110 disabled:opacity-50"
+              >
+                {isAiOptimizing
+                  ? 'Optimizing…'
+                  : uiMode === 'simplified'
+                    ? 'Simplified mode active'
+                    : '✦ Simulate AI redesign'}
+              </button>
               <p className="mt-4 text-xs text-slate-400">
-                Mode changes require a sustained score signal to reduce unnecessary switching. Hysteresis thresholds help stabilize recovery.
+                Automatic transitions use sustained score signals and hysteresis to reduce unnecessary switching.
               </p>
             </div>
           </section>
@@ -447,8 +584,17 @@ function App() {
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Application workspace</p>
               <h2 className="mt-2 text-3xl font-bold">Loan Application</h2>
-              <p className="mt-2 text-sm text-slate-400">Complete the application with live friction monitoring.</p>
+              <p className="mt-2 text-sm text-slate-400">
+                Complete the application. Switch experience modes without leaving this page.
+              </p>
             </div>
+
+            <ModeControls
+              autoModeEnabled={autoModeEnabled}
+              uiMode={uiMode}
+              enableAutoMode={enableAutoMode}
+              setManualMode={setManualMode}
+            />
 
             {isSimplified ? (
               instructions ? (
@@ -460,14 +606,18 @@ function App() {
                   onCancel={cancelRedesign}
                 />
               ) : (
-                <p className="py-12 text-center text-slate-400">Preparing your simplified experience…</p>
+                <p className="py-12 text-center text-slate-400">
+                  Preparing your simplified experience…
+                </p>
               )
             ) : (
               <>
                 {isGuided && (
                   <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5">
                     <h3 className="font-semibold text-amber-200">Guided Application Mode</h3>
-                    <p className="mt-1 text-sm text-amber-100/80">Follow each section at your own pace. Your entered information is preserved.</p>
+                    <p className="mt-1 text-sm text-amber-100/80">
+                      Follow each section at your own pace. Your entered information is preserved.
+                    </p>
                   </div>
                 )}
                 <LoanApplicationForm {...formState} onSubmit={() => handleSubmit()} />

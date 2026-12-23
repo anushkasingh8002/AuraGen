@@ -51,6 +51,7 @@ export function useAIRedesign({
   )
 
   const [uiMode, setUiMode] = useState<UIMode>('complex')
+  const [autoModeEnabled, setAutoModeEnabled] = useState(true)
   const [instructions, setInstructions] = useState<UIInstructions | null>(null)
   const [isAiOptimizing, setIsAiOptimizing] = useState(false)
   const [redesignNotice, setRedesignNotice] = useState<string | null>(null)
@@ -68,6 +69,7 @@ export function useAIRedesign({
   const latestScoreRef = useRef(cognitiveLoadScore)
   const latestModeRef = useRef(uiMode)
   const latestOptimizingRef = useRef(isAiOptimizing)
+  const latestAutoModeRef = useRef(autoModeEnabled)
 
   formDataRef.current = formData
   sectionRef.current = currentFormSection
@@ -75,6 +77,7 @@ export function useAIRedesign({
   latestScoreRef.current = cognitiveLoadScore
   latestModeRef.current = uiMode
   latestOptimizingRef.current = isAiOptimizing
+  latestAutoModeRef.current = autoModeEnabled
 
   const clearAutomaticTimer = useCallback(() => {
     if (automaticModeTimerRef.current) {
@@ -83,6 +86,13 @@ export function useAIRedesign({
     }
 
     automaticModeTargetRef.current = null
+  }, [])
+
+  const clearSimulationTimer = useCallback(() => {
+    if (simulationTimerRef.current) {
+      clearTimeout(simulationTimerRef.current)
+      simulationTimerRef.current = null
+    }
   }, [])
 
   const showNotice = useCallback((notice: string, duration: number) => {
@@ -107,31 +117,70 @@ export function useAIRedesign({
     [setFormData]
   )
 
-  const cancelRedesign = useCallback(() => {
-    if (simulationTimerRef.current) {
-      clearTimeout(simulationTimerRef.current)
-      simulationTimerRef.current = null
-    }
+  // Manual mode selection always pauses automatic mode switching.
+  const setManualMode = useCallback(
+    (mode: UIMode) => {
+      clearAutomaticTimer()
+      clearSimulationTimer()
 
+      setAutoModeEnabled(false)
+      setIsAiOptimizing(false)
+
+      if (mode === 'simplified') {
+        const nextInstructions = createSchemaInstructions(
+          activeFormSchema,
+          'Simplified Mode was selected manually. The application is organized into manageable steps. Sensitive fields remain in the original form.'
+        )
+
+        setInstructions(nextInstructions)
+      } else {
+        setInstructions(null)
+      }
+
+      setUiMode(mode)
+
+      const modeLabels: Record<UIMode, string> = {
+        complex: 'Standard',
+        guided: 'Guided',
+        simplified: 'Simplified',
+      }
+
+      showNotice(
+        `${modeLabels[mode]} Mode selected manually. Automatic switching is paused. Your entered information is preserved.`,
+        5000
+      )
+    },
+    [
+      activeFormSchema,
+      clearAutomaticTimer,
+      clearSimulationTimer,
+      showNotice,
+    ]
+  )
+
+  // Resume AI-driven mode decisions.
+  const enableAutoMode = useCallback(() => {
     clearAutomaticTimer()
-    setInstructions(null)
+    clearSimulationTimer()
+
+    setAutoModeEnabled(true)
     setIsAiOptimizing(false)
-    setUiMode('complex')
 
     showNotice(
-      'Returned to full multi-section form. All progress preserved.',
-      4000
+      'Auto Mode enabled. AuraGen will adapt the form using cognitive-load signals.',
+      5000
     )
-  }, [clearAutomaticTimer, showNotice])
+  }, [clearAutomaticTimer, clearSimulationTimer, showNotice])
+
+  const cancelRedesign = useCallback(() => {
+    setManualMode('complex')
+  }, [setManualMode])
 
   const activateSimplifiedUI = useCallback(
     (nextInstructions: UIInstructions) => {
-      if (simulationTimerRef.current) {
-        clearTimeout(simulationTimerRef.current)
-        simulationTimerRef.current = null
-      }
-
+      clearSimulationTimer()
       clearAutomaticTimer()
+
       setInstructions(nextInstructions)
       setUiMode('simplified')
 
@@ -142,7 +191,7 @@ export function useAIRedesign({
         5000
       )
     },
-    [clearAutomaticTimer, showNotice]
+    [clearAutomaticTimer, clearSimulationTimer, showNotice]
   )
 
   const triggerSimulatedRedesign = useCallback(
@@ -150,9 +199,7 @@ export function useAIRedesign({
       clearAutomaticTimer()
       setIsAiOptimizing(true)
 
-      if (simulationTimerRef.current) {
-        clearTimeout(simulationTimerRef.current)
-      }
+      clearSimulationTimer()
 
       simulationTimerRef.current = setTimeout(() => {
         simulationTimerRef.current = null
@@ -170,12 +217,18 @@ export function useAIRedesign({
         )
       }, 400)
     },
-    [activateSimplifiedUI, activeFormSchema, clearAutomaticTimer]
+    [
+      activateSimplifiedUI,
+      activeFormSchema,
+      clearAutomaticTimer,
+      clearSimulationTimer,
+    ]
   )
 
   // Automatic mode switching with a stable 4-second dwell period.
   useEffect(() => {
     if (
+      !autoModeEnabled ||
       typeof cognitiveLoadScore !== 'number' ||
       !Number.isFinite(cognitiveLoadScore) ||
       isAiOptimizing
@@ -222,6 +275,7 @@ export function useAIRedesign({
       const latestMode = latestModeRef.current
 
       if (
+        !latestAutoModeRef.current ||
         latestOptimizingRef.current ||
         typeof latestScore !== 'number' ||
         !Number.isFinite(latestScore)
@@ -243,19 +297,18 @@ export function useAIRedesign({
         currentTarget = 'guided'
       }
 
-      // Verify the original transition is still valid.
       if (currentTarget !== target) return
 
       if (target === 'simplified') {
         triggerSimulatedRedesign(
-          'High cognitive load sustained. AI switched the application to a focused, one-question-at-a-time flow.',
+          'High cognitive load sustained for the required duration. AI switched the application to a focused, one-section-at-a-time flow.',
           hotFieldRef.current
         )
       } else if (target === 'guided') {
         setUiMode('guided')
 
         showNotice(
-          'Guided mode activated. Your entered information is preserved.',
+          'Guided Mode activated. Your entered information is preserved.',
           4000
         )
       } else {
@@ -263,12 +316,13 @@ export function useAIRedesign({
         setUiMode('complex')
 
         showNotice(
-          'Standard mode restored. Your entered information is preserved.',
+          'Standard Mode restored. Your entered information is preserved.',
           4000
         )
       }
     }, AUTO_MODE_DWELL_MS)
   }, [
+    autoModeEnabled,
     cognitiveLoadScore,
     uiMode,
     isAiOptimizing,
@@ -337,17 +391,17 @@ export function useAIRedesign({
     }
 
     const handleRedesignStarted = (payload: RedesignEventPayload) => {
+      if (!latestAutoModeRef.current) return
+
       clearAutomaticTimer()
       setIsAiOptimizing(true)
       hotFieldRef.current = payload?.friction?.field || undefined
     }
 
     const handleRedesignReady = (payload: RedesignEventPayload) => {
-      if (simulationTimerRef.current) {
-        clearTimeout(simulationTimerRef.current)
-        simulationTimerRef.current = null
-      }
+      if (!latestAutoModeRef.current) return
 
+      clearSimulationTimer()
       setIsAiOptimizing(false)
 
       const hasCompiledResult =
@@ -375,6 +429,8 @@ export function useAIRedesign({
     }
 
     const handleRedesignFailed = (payload: { reason?: string }) => {
+      if (!latestAutoModeRef.current) return
+
       setIsAiOptimizing(false)
 
       showNotice(
@@ -388,11 +444,7 @@ export function useAIRedesign({
     const handleConnect = () => startSession()
 
     const handleDisconnect = () => {
-      if (simulationTimerRef.current) {
-        clearTimeout(simulationTimerRef.current)
-        simulationTimerRef.current = null
-      }
-
+      clearSimulationTimer()
       clearAutomaticTimer()
       startedSessionRef.current = null
       setIsAiOptimizing(false)
@@ -427,16 +479,20 @@ export function useAIRedesign({
     activateSimplifiedUI,
     showNotice,
     clearAutomaticTimer,
+    clearSimulationTimer,
   ])
 
   return {
     uiMode,
+    autoModeEnabled,
     instructions,
     isAiOptimizing,
     redesignNotice,
     flattenedValues: flattenFormData(formData),
     handleValuesChange,
     cancelRedesign,
+    setManualMode,
+    enableAutoMode,
     activateSimplifiedUI,
     triggerSimulatedRedesign,
   }
