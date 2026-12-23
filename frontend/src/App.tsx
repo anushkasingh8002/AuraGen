@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from 'react'
 import { useFormState } from './hooks/useFormState'
 import { useFrictionEngine } from './hooks/useFrictionEngine'
@@ -16,12 +17,77 @@ const SECTION_NAMES: Record<number, string> = {
   5: 'review',
 }
 
+type Tab = 'overview' | 'friction' | 'ai' | 'workspace'
+
+function MetricCard({
+  label,
+  value,
+  detail,
+  accent = 'cyan',
+}: {
+  label: string
+  value: string
+  detail: string
+  accent?: string
+}) {
+  const accents: Record<string, string> = {
+    cyan: 'text-cyan-300',
+    indigo: 'text-indigo-300',
+    emerald: 'text-emerald-300',
+    amber: 'text-amber-300',
+    rose: 'text-rose-300',
+  }
+
+  return (
+    <div className="rounded-2xl border border-white/[0.08] bg-[#111C30] p-5 shadow-lg shadow-black/10 transition duration-300 hover:-translate-y-1 hover:border-cyan-400/30">
+      <p className="text-sm text-slate-400">{label}</p>
+      <p className={`mt-3 text-3xl font-bold ${accents[accent] || accents.cyan}`}>
+        {value}
+      </p>
+      <p className="mt-2 text-xs text-slate-500">{detail}</p>
+    </div>
+  )
+}
+
+function ProgressMetric({
+  label,
+  value,
+  suffix = '',
+}: {
+  label: string
+  value: number
+  suffix?: string
+}) {
+  const safeValue = Math.max(0, Math.min(100, value))
+
+  return (
+    <div>
+      <div className="mb-2 flex justify-between text-sm">
+        <span className="text-slate-300">{label}</span>
+        <span className="font-semibold text-white">
+          {safeValue}{suffix}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-500"
+          style={{ width: `${safeValue}%` }}
+        />
+      </div>
+    </div>
+  )
+}
+
 function App() {
   const formState = useFormState()
   const { formData, setFormData, currentStep } = formState
+
   const { status: socketStatus, socket, emit } = useSocketConnection()
-  const [showDebug, setShowDebug] = useState(true)
+
+  const [activeTab, setActiveTab] = useState<Tab>('overview')
+  const [showDebug, setShowDebug] = useState(false)
   const [submissionStatus, setSubmissionStatus] = useState('')
+
   const submissionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -32,6 +98,7 @@ function App() {
         clearTimeout(submissionTimeoutRef.current)
         submissionTimeoutRef.current = null
       }
+
       setSubmissionStatus(
         payload?.ok === true
           ? 'Application received by the demo backend. No data is persisted.'
@@ -40,8 +107,10 @@ function App() {
     }
 
     socket.on('submit:ack', handleSubmitAck)
+
     return () => {
       socket.off('submit:ack', handleSubmitAck)
+
       if (submissionTimeoutRef.current) {
         clearTimeout(submissionTimeoutRef.current)
         submissionTimeoutRef.current = null
@@ -49,10 +118,15 @@ function App() {
     }
   }, [socket])
 
-  // Current active section name for telemetry
   const activeSection = SECTION_NAMES[currentStep] || 'general'
 
-  // AI Redesign & Data Bridge hook
+  // Get the latest friction snapshot before initializing the AI redesign hook.
+  const { snapshot } = useFrictionEngine({
+    sessionId: 'session-live',
+    formSection: activeSection,
+    enabled: true,
+  })
+
   const {
     uiMode,
     instructions,
@@ -67,23 +141,24 @@ function App() {
     setFormData,
     sessionId: 'session-live',
     currentFormSection: activeSection,
+    cognitiveLoadScore: snapshot?.cognitiveLoadScore ?? 0,
   })
 
-  // Friction Engine Telemetry hook
- const { snapshot } = useFrictionEngine({
-  sessionId: 'session-live',
-  formSection: activeSection,
-  enabled: uiMode === 'complex',
-})
+  const score = Math.round(snapshot.cognitiveLoadScore ?? 0)
+  const frictionLevel = score < 35 ? 'Low' : score < 70 ? 'Moderate' : 'High'
+  const frictionColor =
+    score < 35 ? 'text-emerald-300' :
+    score < 70 ? 'text-amber-300' : 'text-rose-300'
+
+  const sessionMinutes = Math.floor((snapshot.sessionDuration ?? 0) / 60000)
+  const sessionSeconds = Math.floor(((snapshot.sessionDuration ?? 0) % 60000) / 1000)
 
   const handleSubmit = (finalValues?: Record<string, string>) => {
     const completeFormData = finalValues
       ? mergeFlatIntoFormData(formData, finalValues)
       : formData
 
-    if (finalValues) {
-      setFormData(completeFormData)
-    }
+    if (finalValues) setFormData(completeFormData)
 
     if (socketStatus !== 'connected' || !socket?.connected) {
       setSubmissionStatus('Cannot submit while the backend connection is unavailable.')
@@ -91,12 +166,14 @@ function App() {
     }
 
     setSubmissionStatus('Submitting application…')
+
     if (!emit('wizard:submit', completeFormData)) {
       setSubmissionStatus('The application could not be sent because the connection was lost.')
       return
     }
 
     if (submissionTimeoutRef.current) clearTimeout(submissionTimeoutRef.current)
+
     submissionTimeoutRef.current = setTimeout(() => {
       submissionTimeoutRef.current = null
       setSubmissionStatus(
@@ -105,114 +182,306 @@ function App() {
     }, 10000)
   }
 
+  const isSimplified = uiMode === 'simplified'
+  const isGuided = uiMode === 'guided'
+
+  const tabs: { id: Tab; label: string; icon: string }[] = [
+    { id: 'overview', label: 'Overview', icon: '◈' },
+    { id: 'friction', label: 'Friction Analytics', icon: '⌁' },
+    { id: 'ai', label: 'Adaptive AI', icon: '✧' },
+    { id: 'workspace', label: 'Loan Workspace', icon: '▤' },
+  ]
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-aura-50 text-slate-800">
-      {/* Top Navigation Bar */}
-      <header className="bg-white border-b border-slate-200 px-6 py-4 shadow-sm sticky top-0 z-40">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
+    <div className="min-h-screen bg-[#080D19] text-slate-100">
+      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#0B1220]/95 px-4 py-4 backdrop-blur-xl sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-aura-500 to-aura-700 flex items-center justify-center shadow-md">
-              <span className="text-white text-base font-bold">A</span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-xl font-black shadow-lg shadow-indigo-500/20">
+              A
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900 text-lg tracking-tight">Infotact Portal</span>
-                <span className="text-[10px] font-semibold bg-aura-100 text-aura-800 px-2 py-0.5 rounded-full">
-                  v1.0
+                <h1 className="text-xl font-extrabold tracking-tight">AuraGen</h1>
+                <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
+                  AI PLATFORM
                 </span>
               </div>
-              <p className="text-xs text-slate-400">Self-Healing Financial Services</p>
+              <p className="hidden text-xs text-slate-500 sm:block">
+                Self-Healing Financial Services
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Quick action button to trigger AI simplification demo */}
-            {uiMode === 'complex' ? (
-              <button
-                type="button"
-                onClick={() => triggerSimulatedRedesign()}
-                disabled={isAiOptimizing}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-aura-50 text-aura-700 border border-aura-200 hover:bg-aura-100 transition-colors shadow-2xs"
-                title="Simulate receiving AI UI instructions to simplify the form"
-              >
-                <span>✨</span>
-                <span>{isAiOptimizing ? 'Optimizing...' : 'Simulate AI Redesign'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={cancelRedesign}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-              >
-                <span>←</span>
-                <span>View Full Form</span>
-              </button>
-            )}
-
-            {/* Toggle Debug Overlay */}
+            <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs sm:flex">
+              <span className={`h-2 w-2 rounded-full ${socketStatus === 'connected' ? 'animate-pulse bg-emerald-400' : 'bg-rose-400'}`} />
+              <span className={socketStatus === 'connected' ? 'text-emerald-300' : 'text-rose-300'}>
+                {socketStatus === 'connected' ? 'System online' : 'Disconnected'}
+              </span>
+            </div>
             <button
-              type="button"
-              onClick={() => setShowDebug((prev) => !prev)}
-              className="text-xs px-2.5 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+              onClick={() => setShowDebug(!showDebug)}
+              className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300"
             >
-              {showDebug ? 'Hide Debug' : 'Show Debug'}
+              {showDebug ? 'Hide monitor' : 'Live monitor'}
             </button>
-
-            <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 flex items-center gap-1.5">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  socketStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'
-                }`}
-              />
-              Socket: {socketStatus}
-            </span>
           </div>
         </div>
       </header>
 
-      {/* Redesign Notification Toast */}
-      {redesignNotice && (
-        <div className="max-w-5xl mx-auto px-4 pt-4">
-          <div className="bg-aura-600 text-white px-4 py-3 rounded-xl shadow-lg flex items-center justify-between text-sm animate-slideDown">
-            <div className="flex items-center gap-2">
-              <span className="text-lg">🤖</span>
-              <span>{redesignNotice}</span>
-            </div>
-            <span className="text-xs bg-white/20 px-2 py-0.5 rounded text-white font-medium">
-              Data Preserved 100%
-            </span>
-          </div>
-        </div>
-      )}
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8">
+        <nav className="flex gap-2 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0D1728] p-2">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium transition-all ${
+                activeTab === tab.id
+                  ? 'bg-gradient-to-r from-indigo-500/25 to-cyan-500/15 text-cyan-200 shadow-inner'
+                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              <span>{tab.icon}</span>
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      </div>
 
-      {/* Main Content Area */}
-      <main className="max-w-5xl mx-auto px-4 py-8">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+        {redesignNotice && (
+          <div className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-4 py-3 text-sm text-cyan-100">
+            ✦ {redesignNotice} <span className="ml-2 text-cyan-300">· Data preserved</span>
+          </div>
+        )}
+
         {submissionStatus && (
-          <p className="mb-4 text-sm text-slate-600" role="status" aria-live="polite">
+          <p role="status" aria-live="polite" className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/10 p-4 text-sm text-cyan-100">
             {submissionStatus}
           </p>
         )}
-        {uiMode === 'simplified' ? (
-          instructions ? (
-            <DynamicUIInstructionRenderer
-              instructions={instructions}
-              initialValues={flattenedValues}
-              onChange={handleValuesChange}
-              onSubmit={handleSubmit}
-              onCancel={cancelRedesign}
-            />
-          ) : (
-            <p className="text-center text-slate-500" role="status">
-              Preparing the simplified form…
-            </p>
-          )
-        ) : (
-          <LoanApplicationForm {...formState} onSubmit={() => handleSubmit()} />
+
+        {activeTab === 'overview' && (
+          <section className="space-y-7">
+            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+              <div>
+                <p className="mb-2 text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">
+                  Intelligence dashboard
+                </p>
+                <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+                  Welcome to <span className="bg-gradient-to-r from-indigo-300 to-cyan-300 bg-clip-text text-transparent">AuraGen.</span>
+                </h2>
+                <p className="mt-2 text-sm text-slate-400">
+                  Monitor user friction and adaptive application experience in real time.
+                </p>
+              </div>
+              <div className="text-xs text-slate-500">
+                SESSION · session-live
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <MetricCard label="Cognitive load" value={`${score}/100`} detail="Live backend score" accent="cyan" />
+              <MetricCard label="Friction level" value={frictionLevel} detail="Based on current score" accent={score < 35 ? 'emerald' : score < 70 ? 'amber' : 'rose'} />
+              <MetricCard label="Session duration" value={`${sessionMinutes}m ${sessionSeconds}s`} detail="Current browser session" accent="indigo" />
+              <MetricCard label="Socket status" value={socketStatus === 'connected' ? 'Online' : 'Offline'} detail="Backend connection" accent={socketStatus === 'connected' ? 'emerald' : 'rose'} />
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+              <div className="rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#14233B] to-[#10192A] p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-slate-400">Live experience intelligence</p>
+                    <h3 className="mt-1 text-xl font-bold">Cognitive load monitor</h3>
+                  </div>
+                  <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">
+                    ● LIVE
+                  </span>
+                </div>
+                <div className="mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:justify-between">
+                  <div className="relative flex h-40 w-40 items-center justify-center rounded-full border-[10px] border-slate-700/70">
+                    <div className="absolute inset-0 rounded-full border-[10px] border-transparent border-t-cyan-400 border-r-indigo-400" style={{ transform: `rotate(${score * 3.6}deg)` }} />
+                    <div className="text-center">
+                      <p className={`text-4xl font-black ${frictionColor}`}>{score}</p>
+                      <p className="text-xs text-slate-500">out of 100</p>
+                    </div>
+                  </div>
+                  <div className="w-full space-y-4 sm:max-w-xs">
+                    <div>
+                      <p className="text-sm text-slate-400">Current friction state</p>
+                      <p className={`mt-1 text-2xl font-bold ${frictionColor}`}>{frictionLevel}</p>
+                    </div>
+                    <p className="text-sm leading-6 text-slate-400">
+                      {score < 35 ? 'The current session indicates a low-friction experience.' : score < 70 ? 'Moderate friction detected. A guided experience may help.' : 'High friction detected. A simplified experience may help.'}
+                    </p>
+                    <button onClick={() => setActiveTab('friction')} className="text-sm font-semibold text-cyan-300 hover:text-cyan-200">
+                      Explore friction analytics →
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.08] bg-[#111C30] p-6">
+                <p className="text-sm text-slate-400">Adaptive engine</p>
+                <h3 className="mt-1 text-xl font-bold">Experience mode</h3>
+                <div className="mt-6 rounded-xl border border-indigo-400/20 bg-indigo-400/10 p-4">
+                  <p className="text-xs text-indigo-300">CURRENT MODE</p>
+                  <p className="mt-2 text-2xl font-bold capitalize">{uiMode === 'complex' ? 'Standard' : uiMode}</p>
+                  <p className="mt-2 text-xs text-slate-400">Mode adapts to sustained cognitive-load signals.</p>
+                </div>
+                <button onClick={() => setActiveTab('ai')} className="mt-5 w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-300">
+                  Open Adaptive AI Engine →
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/[0.08] bg-[#111C30] p-6">
+              <div className="mb-5 flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold">Live friction signals</h3>
+                  <p className="mt-1 text-xs text-slate-500">Telemetry collected for this session</p>
+                </div>
+                <span className="text-xs text-cyan-300">REAL-TIME</span>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <ProgressMetric label="Hesitation" value={snapshot.hesitationScore ?? 0} suffix="%" />
+                <ProgressMetric label="Cursor velocity" value={(snapshot.cursorVelocity ?? 0) * 100} suffix=" (scaled)" />
+                <ProgressMetric label="Rage clicks" value={Math.min(100, (snapshot.rageClickCount ?? 0) * 10)} />
+                <ProgressMetric label="Error retries" value={Math.min(100, (snapshot.errorRetryCount ?? 0) * 10)} />
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'friction' && (
+          <section className="space-y-7">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">User experience telemetry</p>
+              <h2 className="mt-2 text-3xl font-bold">Friction Analytics</h2>
+              <p className="mt-2 text-sm text-slate-400">Live signals from the active application session.</p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <MetricCard label="Cognitive load" value={`${score}/100`} detail="Backend-calculated score" />
+              <MetricCard label="Hesitation" value={`${snapshot.hesitationScore ?? 0}%`} detail="Current idle-time signal" accent="amber" />
+              <MetricCard label="Rage clicks" value={String(snapshot.rageClickCount ?? 0)} detail="Detected repeated clicks" accent="rose" />
+              <MetricCard label="Error retries" value={String(snapshot.errorRetryCount ?? 0)} detail="Invalid field attempts" accent="indigo" />
+            </div>
+
+            <div className="rounded-2xl border border-white/[0.08] bg-[#111C30] p-6">
+              <h3 className="text-lg font-bold">Signal breakdown</h3>
+              <p className="mb-7 mt-1 text-xs text-slate-500">Values are derived from the current telemetry snapshot.</p>
+              <div className="space-y-7">
+                <ProgressMetric label="Hesitation score" value={snapshot.hesitationScore ?? 0} suffix="%" />
+                <ProgressMetric label="Rage click activity" value={Math.min(100, (snapshot.rageClickCount ?? 0) * 10)} />
+                <ProgressMetric label="Error retry activity" value={Math.min(100, (snapshot.errorRetryCount ?? 0) * 10)} />
+              </div>
+              <div className="mt-7 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-slate-500">Cursor velocity</p>
+                  <p className="mt-1 text-xl font-bold text-cyan-300">{(snapshot.cursorVelocity ?? 0).toFixed(3)} <span className="text-xs font-normal text-slate-500">px/ms</span></p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Active field</p>
+                  <p className="mt-1 text-xl font-bold text-white">{snapshot.activeField || 'None detected'}</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'ai' && (
+          <section className="space-y-7">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Intelligent adaptation</p>
+              <h2 className="mt-2 text-3xl font-bold">Adaptive AI Engine</h2>
+              <p className="mt-2 text-sm text-slate-400">Explore the experience modes and friction thresholds.</p>
+            </div>
+
+            <div className="rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-indigo-500/15 to-cyan-500/10 p-6">
+              <p className="text-sm text-slate-400">Current cognitive load</p>
+              <div className="mt-2 flex items-end gap-3">
+                <span className="text-5xl font-black text-white">{score}</span>
+                <span className={`pb-2 font-semibold ${frictionColor}`}>{frictionLevel} friction</span>
+              </div>
+              <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500" style={{ width: `${score}%` }} />
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              {[
+                { name: 'Standard', range: '0–34', desc: 'Full application experience', color: 'emerald' },
+                { name: 'Guided', range: '35–69', desc: 'Additional guidance and support', color: 'amber' },
+                { name: 'Simplified', range: '70–100', desc: 'Reduced-complexity experience', color: 'rose' },
+              ].map((mode) => (
+                <div key={mode.name} className="rounded-2xl border border-white/10 bg-[#111C30] p-5">
+                  <p className="text-xs uppercase tracking-widest text-slate-500">Score range {mode.range}</p>
+                  <h3 className="mt-3 text-xl font-bold">{mode.name}</h3>
+                  <p className="mt-2 text-sm text-slate-400">{mode.desc}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-[#111C30] p-6">
+              <h3 className="text-lg font-bold">AI redesign controls</h3>
+              <p className="mt-2 text-sm text-slate-400">Automatic adaptation uses sustained cognitive-load signals. You can also preview the simplified interface manually.</p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <button onClick={cancelRedesign} className="rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/40">
+                  Return to standard form
+                </button>
+                <button onClick={() => triggerSimulatedRedesign()} disabled={isAiOptimizing || uiMode === 'simplified'} className="rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110 disabled:opacity-50">
+                  {isAiOptimizing ? 'Optimizing…' : uiMode === 'simplified' ? 'Simplified mode active' : '✦ Simulate AI redesign'}
+                </button>
+              </div>
+              <p className="mt-4 text-xs text-slate-400">
+                Mode changes require a sustained score signal to reduce unnecessary switching. Hysteresis thresholds help stabilize recovery.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'workspace' && (
+          <section className="space-y-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Application workspace</p>
+              <h2 className="mt-2 text-3xl font-bold">Loan Application</h2>
+              <p className="mt-2 text-sm text-slate-400">Complete the application with live friction monitoring.</p>
+            </div>
+
+            {isSimplified ? (
+              instructions ? (
+                <DynamicUIInstructionRenderer
+                  instructions={instructions}
+                  initialValues={flattenedValues}
+                  onChange={handleValuesChange}
+                  onSubmit={handleSubmit}
+                  onCancel={cancelRedesign}
+                />
+              ) : (
+                <p className="py-12 text-center text-slate-400">Preparing your simplified experience…</p>
+              )
+            ) : (
+              <>
+                {isGuided && (
+                  <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5">
+                    <h3 className="font-semibold text-amber-200">Guided Application Mode</h3>
+                    <p className="mt-1 text-sm text-amber-100/80">Follow each section at your own pace. Your entered information is preserved.</p>
+                  </div>
+                )}
+                <LoanApplicationForm {...formState} onSubmit={() => handleSubmit()} />
+              </>
+            )}
+          </section>
         )}
       </main>
 
-      {/* Dev telemetry HUD / indicator */}
-      <CognitiveLoadIndicator snapshot={snapshot} visible={showDebug} />
+      <footer className="mx-auto mt-10 max-w-7xl border-t border-white/[0.07] px-4 py-6 text-center text-xs text-slate-600 sm:px-8">
+        AuraGen · Adaptive Financial Experience · Demo environment
+      </footer>
+
+      <CognitiveLoadIndicator snapshot={snapshot} visible={true} />
     </div>
   )
 }

@@ -38,7 +38,7 @@ export interface UIInstructions {
   suggestedDefaults?: Record<string, string>
 }
 
-export type UIMode = 'complex' | 'simplified'
+export type UIMode = 'complex' | 'guided' | 'simplified'
 
 export interface RedesignEventPayload {
   requestId?: string
