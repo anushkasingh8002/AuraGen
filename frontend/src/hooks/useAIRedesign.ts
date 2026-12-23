@@ -126,17 +126,18 @@ export function useAIRedesign({
       setAutoModeEnabled(false)
       setIsAiOptimizing(false)
 
-      if (mode === 'simplified') {
+      if (mode === 'guided' || mode === 'simplified') {
         const nextInstructions = createSchemaInstructions(
           activeFormSchema,
-          'Simplified Mode was selected manually. The application is organized into manageable steps. Sensitive fields remain in the original form.'
+          mode === 'guided'
+            ? 'Guided Mode was selected manually. Complete the application section by section.'
+            : 'Simplified Mode was selected manually. Complete one field at a time. Sensitive fields remain in the original form.'
         )
 
         setInstructions(nextInstructions)
       } else {
         setInstructions(null)
       }
-
       setUiMode(mode)
 
       const modeLabels: Record<UIMode, string> = {
@@ -305,6 +306,7 @@ export function useAIRedesign({
           hotFieldRef.current
         )
       } else if (target === 'guided') {
+        setInstructions(createSchemaInstructions(activeFormSchema, 'Guided Mode activated automatically. Complete the application section by section.'))
         setUiMode('guided')
 
         showNotice(

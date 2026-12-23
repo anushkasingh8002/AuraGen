@@ -119,11 +119,13 @@ function ModeControls({
             Choose how the application interface adapts.
           </p>
         </div>
-        <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
-          autoModeEnabled
-            ? 'border border-cyan-400/30 bg-cyan-400/10 text-cyan-300'
-            : 'border border-indigo-400/30 bg-indigo-400/10 text-indigo-300'
-        }`}>
+        <span
+          className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+            autoModeEnabled
+              ? 'border border-cyan-400/30 bg-cyan-400/10 text-cyan-300'
+              : 'border border-indigo-400/30 bg-indigo-400/10 text-indigo-300'
+          }`}
+        >
           {autoModeEnabled ? 'Automatic mode active' : 'Manual mode active'}
         </span>
       </div>
@@ -253,11 +255,16 @@ function App() {
   const frictionLevel = score < 35 ? 'Low' : score < 70 ? 'Moderate' : 'High'
 
   const frictionColor =
-    score < 35 ? 'text-emerald-300' :
-    score < 70 ? 'text-amber-300' : 'text-rose-300'
+    score < 35
+      ? 'text-emerald-300'
+      : score < 70
+        ? 'text-amber-300'
+        : 'text-rose-300'
 
   const sessionMinutes = Math.floor((snapshot.sessionDuration ?? 0) / 60000)
-  const sessionSeconds = Math.floor(((snapshot.sessionDuration ?? 0) % 60000) / 1000)
+  const sessionSeconds = Math.floor(
+    ((snapshot.sessionDuration ?? 0) % 60000) / 1000
+  )
 
   const handleSubmit = (finalValues?: Record<string, string>) => {
     const completeFormData = finalValues
@@ -267,18 +274,24 @@ function App() {
     if (finalValues) setFormData(completeFormData)
 
     if (socketStatus !== 'connected' || !socket?.connected) {
-      setSubmissionStatus('Cannot submit while the backend connection is unavailable.')
+      setSubmissionStatus(
+        'Cannot submit while the backend connection is unavailable.'
+      )
       return
     }
 
     setSubmissionStatus('Submitting application…')
 
     if (!emit('wizard:submit', completeFormData)) {
-      setSubmissionStatus('The application could not be sent because the connection was lost.')
+      setSubmissionStatus(
+        'The application could not be sent because the connection was lost.'
+      )
       return
     }
 
-    if (submissionTimeoutRef.current) clearTimeout(submissionTimeoutRef.current)
+    if (submissionTimeoutRef.current) {
+      clearTimeout(submissionTimeoutRef.current)
+    }
 
     submissionTimeoutRef.current = setTimeout(() => {
       submissionTimeoutRef.current = null
@@ -287,9 +300,6 @@ function App() {
       )
     }, 10000)
   }
-
-  const isSimplified = uiMode === 'simplified'
-  const isGuided = uiMode === 'guided'
 
   const tabs: { id: Tab; label: string; icon: string }[] = [
     { id: 'overview', label: 'Overview', icon: '◈' },
@@ -321,8 +331,20 @@ function App() {
 
           <div className="flex items-center gap-3">
             <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs sm:flex">
-              <span className={`h-2 w-2 rounded-full ${socketStatus === 'connected' ? 'animate-pulse bg-emerald-400' : 'bg-rose-400'}`} />
-              <span className={socketStatus === 'connected' ? 'text-emerald-300' : 'text-rose-300'}>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  socketStatus === 'connected'
+                    ? 'animate-pulse bg-emerald-400'
+                    : 'bg-rose-400'
+                }`}
+              />
+              <span
+                className={
+                  socketStatus === 'connected'
+                    ? 'text-emerald-300'
+                    : 'text-rose-300'
+                }
+              >
                 {socketStatus === 'connected' ? 'System online' : 'Disconnected'}
               </span>
             </div>
@@ -364,7 +386,11 @@ function App() {
         )}
 
         {submissionStatus && (
-          <p role="status" aria-live="polite" className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/10 p-4 text-sm text-cyan-100">
+          <p
+            role="status"
+            aria-live="polite"
+            className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/10 p-4 text-sm text-cyan-100"
+          >
             {submissionStatus}
           </p>
         )}
@@ -377,7 +403,10 @@ function App() {
                   Intelligence dashboard
                 </p>
                 <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-                  Welcome to <span className="bg-gradient-to-r from-indigo-300 to-cyan-300 bg-clip-text text-transparent">AuraGen.</span>
+                  Welcome to{' '}
+                  <span className="bg-gradient-to-r from-indigo-300 to-cyan-300 bg-clip-text text-transparent">
+                    AuraGen.
+                  </span>
                 </h2>
                 <p className="mt-2 text-sm text-slate-400">
                   Monitor user friction and adaptive application experience in real time.
@@ -389,18 +418,44 @@ function App() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard label="Cognitive load" value={`${score}/100`} detail="Live backend score" accent="cyan" />
-              <MetricCard label="Friction level" value={frictionLevel} detail="Based on current score" accent={score < 35 ? 'emerald' : score < 70 ? 'amber' : 'rose'} />
-              <MetricCard label="Session duration" value={`${sessionMinutes}m ${sessionSeconds}s`} detail="Current browser session" accent="indigo" />
-              <MetricCard label="Socket status" value={socketStatus === 'connected' ? 'Online' : 'Offline'} detail="Backend connection" accent={socketStatus === 'connected' ? 'emerald' : 'rose'} />
+              <MetricCard
+                label="Cognitive load"
+                value={`${score}/100`}
+                detail="Live backend score"
+                accent="cyan"
+              />
+              <MetricCard
+                label="Friction level"
+                value={frictionLevel}
+                detail="Based on current score"
+                accent={
+                  score < 35 ? 'emerald' : score < 70 ? 'amber' : 'rose'
+                }
+              />
+              <MetricCard
+                label="Session duration"
+                value={`${sessionMinutes}m ${sessionSeconds}s`}
+                detail="Current browser session"
+                accent="indigo"
+              />
+              <MetricCard
+                label="Socket status"
+                value={socketStatus === 'connected' ? 'Online' : 'Offline'}
+                detail="Backend connection"
+                accent={socketStatus === 'connected' ? 'emerald' : 'rose'}
+              />
             </div>
 
             <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
               <div className="rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#14233B] to-[#10192A] p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-slate-400">Live experience intelligence</p>
-                    <h3 className="mt-1 text-xl font-bold">Cognitive load monitor</h3>
+                    <p className="text-sm text-slate-400">
+                      Live experience intelligence
+                    </p>
+                    <h3 className="mt-1 text-xl font-bold">
+                      Cognitive load monitor
+                    </h3>
                   </div>
                   <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">
                     ● LIVE
@@ -409,17 +464,26 @@ function App() {
 
                 <div className="mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:justify-between">
                   <div className="relative flex h-40 w-40 items-center justify-center rounded-full border-[10px] border-slate-700/70">
-                    <div className="absolute inset-0 rounded-full border-[10px] border-transparent border-t-cyan-400 border-r-indigo-400" style={{ transform: `rotate(${score * 3.6}deg)` }} />
+                    <div
+                      className="absolute inset-0 rounded-full border-[10px] border-transparent border-t-cyan-400 border-r-indigo-400"
+                      style={{ transform: `rotate(${score * 3.6}deg)` }}
+                    />
                     <div className="text-center">
-                      <p className={`text-4xl font-black ${frictionColor}`}>{score}</p>
+                      <p className={`text-4xl font-black ${frictionColor}`}>
+                        {score}
+                      </p>
                       <p className="text-xs text-slate-500">out of 100</p>
                     </div>
                   </div>
 
                   <div className="w-full space-y-4 sm:max-w-xs">
                     <div>
-                      <p className="text-sm text-slate-400">Current friction state</p>
-                      <p className={`mt-1 text-2xl font-bold ${frictionColor}`}>{frictionLevel}</p>
+                      <p className="text-sm text-slate-400">
+                        Current friction state
+                      </p>
+                      <p className={`mt-1 text-2xl font-bold ${frictionColor}`}>
+                        {frictionLevel}
+                      </p>
                     </div>
                     <p className="text-sm leading-6 text-slate-400">
                       {score < 35
@@ -428,7 +492,10 @@ function App() {
                           ? 'Moderate friction detected. A guided experience may help.'
                           : 'High friction detected. A simplified experience may help.'}
                     </p>
-                    <button onClick={() => setActiveTab('friction')} className="text-sm font-semibold text-cyan-300 hover:text-cyan-200">
+                    <button
+                      onClick={() => setActiveTab('friction')}
+                      className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
+                    >
                       Explore friction analytics →
                     </button>
                   </div>
@@ -444,10 +511,15 @@ function App() {
                     {uiMode === 'complex' ? 'Standard' : uiMode}
                   </p>
                   <p className="mt-2 text-xs text-slate-400">
-                    {autoModeEnabled ? 'Automatic adaptation is enabled.' : 'Manual mode is enabled.'}
+                    {autoModeEnabled
+                      ? 'Automatic adaptation is enabled.'
+                      : 'Manual mode is enabled.'}
                   </p>
                 </div>
-                <button onClick={() => setActiveTab('ai')} className="mt-5 w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-300">
+                <button
+                  onClick={() => setActiveTab('ai')}
+                  className="mt-5 w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-300"
+                >
                   Open Adaptive AI Engine →
                 </button>
               </div>
@@ -457,15 +529,31 @@ function App() {
               <div className="mb-5 flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-bold">Live friction signals</h3>
-                  <p className="mt-1 text-xs text-slate-500">Telemetry collected for this session</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Telemetry collected for this session
+                  </p>
                 </div>
                 <span className="text-xs text-cyan-300">REAL-TIME</span>
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
-                <ProgressMetric label="Hesitation" value={snapshot.hesitationScore ?? 0} suffix="%" />
-                <ProgressMetric label="Cursor velocity" value={(snapshot.cursorVelocity ?? 0) * 100} suffix=" (scaled)" />
-                <ProgressMetric label="Rage clicks" value={Math.min(100, (snapshot.rageClickCount ?? 0) * 10)} />
-                <ProgressMetric label="Error retries" value={Math.min(100, (snapshot.errorRetryCount ?? 0) * 10)} />
+                <ProgressMetric
+                  label="Hesitation"
+                  value={snapshot.hesitationScore ?? 0}
+                  suffix="%"
+                />
+                <ProgressMetric
+                  label="Cursor velocity"
+                  value={(snapshot.cursorVelocity ?? 0) * 100}
+                  suffix=" (scaled)"
+                />
+                <ProgressMetric
+                  label="Rage clicks"
+                  value={Math.min(100, (snapshot.rageClickCount ?? 0) * 10)}
+                />
+                <ProgressMetric
+                  label="Error retries"
+                  value={Math.min(100, (snapshot.errorRetryCount ?? 0) * 10)}
+                />
               </div>
             </div>
           </section>
@@ -474,37 +562,76 @@ function App() {
         {activeTab === 'friction' && (
           <section className="space-y-7">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">User experience telemetry</p>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">
+                User experience telemetry
+              </p>
               <h2 className="mt-2 text-3xl font-bold">Friction Analytics</h2>
-              <p className="mt-2 text-sm text-slate-400">Live signals from the active application session.</p>
+              <p className="mt-2 text-sm text-slate-400">
+                Live signals from the active application session.
+              </p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard label="Cognitive load" value={`${score}/100`} detail="Backend-calculated score" />
-              <MetricCard label="Hesitation" value={`${snapshot.hesitationScore ?? 0}%`} detail="Current idle-time signal" accent="amber" />
-              <MetricCard label="Rage clicks" value={String(snapshot.rageClickCount ?? 0)} detail="Detected repeated clicks" accent="rose" />
-              <MetricCard label="Error retries" value={String(snapshot.errorRetryCount ?? 0)} detail="Invalid field attempts" accent="indigo" />
+              <MetricCard
+                label="Cognitive load"
+                value={`${score}/100`}
+                detail="Backend-calculated score"
+              />
+              <MetricCard
+                label="Hesitation"
+                value={`${snapshot.hesitationScore ?? 0}%`}
+                detail="Current idle-time signal"
+                accent="amber"
+              />
+              <MetricCard
+                label="Rage clicks"
+                value={String(snapshot.rageClickCount ?? 0)}
+                detail="Detected repeated clicks"
+                accent="rose"
+              />
+              <MetricCard
+                label="Error retries"
+                value={String(snapshot.errorRetryCount ?? 0)}
+                detail="Invalid field attempts"
+                accent="indigo"
+              />
             </div>
 
             <div className="rounded-2xl border border-white/[0.08] bg-[#111C30] p-6">
               <h3 className="text-lg font-bold">Signal breakdown</h3>
-              <p className="mb-7 mt-1 text-xs text-slate-500">Values are derived from the current telemetry snapshot.</p>
+              <p className="mb-7 mt-1 text-xs text-slate-500">
+                Values are derived from the current telemetry snapshot.
+              </p>
               <div className="space-y-7">
-                <ProgressMetric label="Hesitation score" value={snapshot.hesitationScore ?? 0} suffix="%" />
-                <ProgressMetric label="Rage click activity" value={Math.min(100, (snapshot.rageClickCount ?? 0) * 10)} />
-                <ProgressMetric label="Error retry activity" value={Math.min(100, (snapshot.errorRetryCount ?? 0) * 10)} />
+                <ProgressMetric
+                  label="Hesitation score"
+                  value={snapshot.hesitationScore ?? 0}
+                  suffix="%"
+                />
+                <ProgressMetric
+                  label="Rage click activity"
+                  value={Math.min(100, (snapshot.rageClickCount ?? 0) * 10)}
+                />
+                <ProgressMetric
+                  label="Error retry activity"
+                  value={Math.min(100, (snapshot.errorRetryCount ?? 0) * 10)}
+                />
               </div>
               <div className="mt-7 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-slate-500">Cursor velocity</p>
                   <p className="mt-1 text-xl font-bold text-cyan-300">
                     {(snapshot.cursorVelocity ?? 0).toFixed(3)}
-                    <span className="text-xs font-normal text-slate-500"> px/ms</span>
+                    <span className="text-xs font-normal text-slate-500">
+                      {' '}px/ms
+                    </span>
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">Active field</p>
-                  <p className="mt-1 text-xl font-bold text-white">{snapshot.activeField || 'None detected'}</p>
+                  <p className="mt-1 text-xl font-bold text-white">
+                    {snapshot.activeField || 'None detected'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -514,7 +641,9 @@ function App() {
         {activeTab === 'ai' && (
           <section className="space-y-7">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Intelligent adaptation</p>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">
+                Intelligent adaptation
+              </p>
               <h2 className="mt-2 text-3xl font-bold">Adaptive AI Engine</h2>
               <p className="mt-2 text-sm text-slate-400">
                 Understand cognitive load and control how AuraGen adapts the application.
@@ -525,10 +654,15 @@ function App() {
               <p className="text-sm text-slate-400">Current cognitive load</p>
               <div className="mt-2 flex items-end gap-3">
                 <span className="text-5xl font-black text-white">{score}</span>
-                <span className={`pb-2 font-semibold ${frictionColor}`}>{frictionLevel} friction</span>
+                <span className={`pb-2 font-semibold ${frictionColor}`}>
+                  {frictionLevel} friction
+                </span>
               </div>
               <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800">
-                <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500" style={{ width: `${score}%` }} />
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500"
+                  style={{ width: `${score}%` }}
+                />
               </div>
               <p className="mt-3 text-xs text-slate-400">
                 Score range: 0–100. Higher values indicate more detected interaction friction.
@@ -537,12 +671,29 @@ function App() {
 
             <div className="grid gap-4 md:grid-cols-3">
               {[
-                { name: 'Standard', range: '0–34', desc: 'Full application experience' },
-                { name: 'Guided', range: '35–69', desc: 'Additional guidance and support' },
-                { name: 'Simplified', range: '70–100', desc: 'Reduced-complexity experience' },
+                {
+                  name: 'Standard',
+                  range: '0–34',
+                  desc: 'Full application experience',
+                },
+                {
+                  name: 'Guided',
+                  range: '35–69',
+                  desc: 'Additional guidance and support',
+                },
+                {
+                  name: 'Simplified',
+                  range: '70–100',
+                  desc: 'Reduced-complexity experience',
+                },
               ].map((mode) => (
-                <div key={mode.name} className="rounded-2xl border border-white/10 bg-[#111C30] p-5">
-                  <p className="text-xs uppercase tracking-widest text-slate-500">Score range {mode.range}</p>
+                <div
+                  key={mode.name}
+                  className="rounded-2xl border border-white/10 bg-[#111C30] p-5"
+                >
+                  <p className="text-xs uppercase tracking-widest text-slate-500">
+                    Score range {mode.range}
+                  </p>
                   <h3 className="mt-3 text-xl font-bold">{mode.name}</h3>
                   <p className="mt-2 text-sm text-slate-400">{mode.desc}</p>
                 </div>
@@ -582,7 +733,9 @@ function App() {
         {activeTab === 'workspace' && (
           <section className="space-y-6">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">Application workspace</p>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">
+                Application workspace
+              </p>
               <h2 className="mt-2 text-3xl font-bold">Loan Application</h2>
               <p className="mt-2 text-sm text-slate-400">
                 Complete the application. Switch experience modes without leaving this page.
@@ -596,32 +749,25 @@ function App() {
               setManualMode={setManualMode}
             />
 
-            {isSimplified ? (
-              instructions ? (
-                <DynamicUIInstructionRenderer
-                  instructions={instructions}
-                  initialValues={flattenedValues}
-                  onChange={handleValuesChange}
-                  onSubmit={handleSubmit}
-                  onCancel={cancelRedesign}
-                />
-              ) : (
-                <p className="py-12 text-center text-slate-400">
-                  Preparing your simplified experience…
-                </p>
-              )
+            {uiMode === 'complex' ? (
+              <LoanApplicationForm
+                {...formState}
+                onSubmit={() => handleSubmit()}
+              />
+            ) : instructions ? (
+              <DynamicUIInstructionRenderer
+                key={uiMode}
+                mode={uiMode}
+                instructions={instructions}
+                initialValues={flattenedValues}
+                onChange={handleValuesChange}
+                onSubmit={handleSubmit}
+                onCancel={cancelRedesign}
+              />
             ) : (
-              <>
-                {isGuided && (
-                  <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5">
-                    <h3 className="font-semibold text-amber-200">Guided Application Mode</h3>
-                    <p className="mt-1 text-sm text-amber-100/80">
-                      Follow each section at your own pace. Your entered information is preserved.
-                    </p>
-                  </div>
-                )}
-                <LoanApplicationForm {...formState} onSubmit={() => handleSubmit()} />
-              </>
+              <p className="py-12 text-center text-slate-400">
+                Preparing your adaptive experience...
+              </p>
             )}
           </section>
         )}
